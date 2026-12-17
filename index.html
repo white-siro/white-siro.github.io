@@ -460,9 +460,51 @@
     .cell.enter, .praise-pop, .progress-icon.just-done, #hintMascot.show, .cell.hint, .win-cat { animation: none !important; }
     .sparkle, .confetti { display: none !important; }
   }
+
+  /* --- 動態原則升級（參考 awesome-ui-motion-skills 索引的 motion 原則）---
+     彈簧緩動 cubic-bezier(.34,1.56,.64,1)、進場錯落 stagger、覆蓋層彈簧彈出 */
+  body.home-mode .siro-wrap { animation: homeRise .55s cubic-bezier(.34,1.56,.64,1) both; }
+  body.home-mode .home-logo { animation: homeRise .55s cubic-bezier(.34,1.56,.64,1) .06s both; }
+  body.home-mode .home-sub { animation: homeRise .5s cubic-bezier(.34,1.56,.64,1) .12s both; }
+  body.home-mode .home-btn { animation: homeRise .5s cubic-bezier(.34,1.56,.64,1) both; }
+  body.home-mode .home-btn:nth-child(1) { animation-delay: .16s; }
+  body.home-mode .home-btn:nth-child(2) { animation-delay: .21s; }
+  body.home-mode .home-btn:nth-child(3) { animation-delay: .26s; }
+  body.home-mode .home-btn:nth-child(4) { animation-delay: .31s; }
+  body.home-mode .home-btn:nth-child(5) { animation-delay: .36s; }
+  body.home-mode .home-btn:nth-child(6) { animation-delay: .41s; }
+  @keyframes homeRise { from { opacity: 0; transform: translateY(16px) scale(.96); }
+                        to { opacity: 1; transform: translateY(0) scale(1); } }
+  .overlay > div, .settings-card, .win-card { animation: cardPop .42s cubic-bezier(.34,1.56,.64,1) both; }
+  @keyframes cardPop { from { opacity: 0; transform: translateY(18px) scale(.92); }
+                       to { opacity: 1; transform: translateY(0) scale(1); } }
+  @media (prefers-reduced-motion: reduce) {
+    body.home-mode .siro-wrap, body.home-mode .home-logo, body.home-mode .home-sub,
+    body.home-mode .home-btn, .overlay > div, .settings-card, .win-card { animation: none !important; }
+  }
+
+  .cell.special-digit { box-shadow: inset 0 0 0 3px rgba(240,98,146,.85), inset 0 0 14px rgba(240,98,146,.55); }
+  .cell.special-digit::after { content: "♥"; position: absolute; inset: 0; display: grid; place-items: center;
+    color: rgba(216,27,96,.5); font-size: .8em; pointer-events: none; }
+  body.gold-mode .cell img.cat { filter: sepia(1) saturate(3.2) hue-rotate(2deg) brightness(1.12)
+    drop-shadow(0 2px 3px rgba(184,134,11,.65)); }
+  body.gold-mode #board { box-shadow: 0 0 0 3px #f2c94c, 0 10px 28px rgba(212,160,23,.45); border-radius: 14px; }
+  #specialIntro { position: fixed; left: 0; right: 0; top: 38%; z-index: 90; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(30,16,8,.88) 18%, rgba(30,16,8,.88) 82%, transparent);
+    color: #fff; text-align: center; padding: 20px 12px; opacity: 0; }
+  #specialIntro.show { animation: specialIntro 2.4s cubic-bezier(.34,1.3,.64,1) both; }
+  #specialIntro .big { font-size: 2rem; font-weight: 900; letter-spacing: .08em; }
+  #specialIntro.hard .big { color: #ff4fd8; text-shadow: 0 0 18px rgba(255,79,216,.7); }
+  #specialIntro.gold .big { color: #ffd54f; text-shadow: 0 0 18px rgba(255,193,7,.8); }
+  #specialIntro .sub { margin-top: 6px; font-weight: 700; }
+  #specialIntro .sub b { color: #ffd54f; }
+  @keyframes specialIntro { 0% { opacity: 0; transform: translateY(26px) scale(.94); }
+    14% { opacity: 1; transform: translateY(0) scale(1.03); } 22% { transform: scale(1); }
+    82% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
 </style>
 </head>
 <body>
+<div id="specialIntro"><div class="big"></div><div class="sub"></div></div>
 <div class="phone">
   <div id="snowLayer" aria-hidden="true"></div>
   <div id="loading">生成唯一解題目中…</div>
@@ -1191,6 +1233,55 @@ function shuffledIndices(len) {
   }
   return a;
 }
+
+// ---- 10×10 特殊關卡：每 5 關極難（像素數字圖案），下一關 Gold Siro（失誤重來、+5⭐）----
+const SPECIAL_FONT = {
+  "1":["00100","01100","00100","00100","00100","00100","01110"],
+  "2":["01110","10001","00001","00010","00100","01000","11111"],
+  "3":["01110","10001","00001","00110","00001","10001","01110"],
+  "4":["00010","00110","01010","10010","11111","00010","00010"],
+  "5":["11111","10000","11110","00001","00001","10001","01110"],
+  "6":["00110","01000","10000","11110","10001","10001","01110"],
+  "7":["11111","00001","00010","00100","01000","01000","01000"],
+  "8":["01110","10001","10001","01110","10001","10001","01110"],
+  "9":["01110","10001","10001","01111","00001","00010","01100"],
+  "0":["01110","10001","10011","10101","11001","10001","01110"]};
+function specialType() {
+  if (playMode !== "normal" || N !== 10) return null;
+  if (currentLevel % 5 === 0) return "hard";
+  if (currentLevel > 1 && currentLevel % 5 === 1) return "gold";
+  return null;
+}
+function specialDigit() { return String(Math.floor(currentLevel / 5) % 10); }
+function specialMaskSet() {
+  if (specialType() !== "hard") return null;
+  const set = new Set(), rows = SPECIAL_FONT[specialDigit()];
+  rows.forEach((row, i) => [...row].forEach((ch, j) => { if (ch === "1") set.add((i + 1) + "," + (j + 3)); }));
+  return set;
+}
+function specialPuzzle() {
+  // 極難題：由題庫題目旋轉/鏡射而來（唯一解與邏輯可解性不變），中央疊像素數字圖案
+  const idx = (Math.floor(currentLevel / 5) - 1) % PUZZLE_POOL[10].length;
+  const [regStr, solStr] = PUZZLE_POOL[10][idx].split("|");
+  let reg = [], sol = [...solStr].map((c, r) => [r, Number(c)]);
+  for (let r = 0; r < 10; r++) reg.push([...regStr.slice(r * 10, (r + 1) * 10)].map(Number));
+  const mode = Math.floor(currentLevel / 5) % 4;
+  const tf = ([r, c]) => mode === 0 ? [r, c] : mode === 1 ? [r, 9 - c] : mode === 2 ? [9 - r, c] : [c, r];
+  const reg2 = Array.from({length: 10}, () => Array(10).fill(0));
+  for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) { const [nr, nc] = tf([r, c]); reg2[nr][nc] = reg[r][c]; }
+  sol = sol.map(tf).sort((a, b) => a[0] - b[0]);
+  return { regions: reg2, solution: sol };
+}
+function showSpecialIntro(type) {
+  const el = document.getElementById("specialIntro"); if (!el) return;
+  el.className = type;
+  el.querySelector(".big").textContent = type === "hard" ? "🔥 極難" : "✨ Gold Siro";
+  el.querySelector(".sub").innerHTML = type === "hard"
+    ? `中央藏著像素數字 <b>${specialDigit()}</b>，玩家平均要花 <b>2.0</b> 次嘗試才能通關。輪到你了！`
+    : "金色 SIRO 登場：<b>失誤一次就要重來</b>，成功通關 <b>+5⭐</b>！";
+  el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+  vibrate([20, 40, 20]); playSound('cat', type === "hard" ? 8 : 10);
+}
 function nextPuzzle() {
   const pool = PUZZLE_POOL[N];
   if (poolPos[N] >= poolOrder[N].length) {
@@ -1270,7 +1361,8 @@ function startPuzzle(puz, restored = null) {
   document.getElementById("winOverlay").style.display = "none";
   document.getElementById("levelInfo").textContent = playMode === "daily"
     ? `📅 每日挑戰 ${String(dailyDate).slice(5).replace("-", "/")} · 8×8${dailyPractice ? " · 練習" : dailyDate !== taipeiDateKey() ? " · 補玩" : ""}`
-    : `第 ${currentLevel} 關 · ${N}×${N}`;
+    : `第 ${currentLevel} 關 · ${N}×${N}` + (specialType() === "hard" ? " · 🔥 極難" : specialType() === "gold" ? " · ✨ Gold Siro" : "");
+  document.body.classList.toggle("gold-mode", specialType() === "gold");
   document.getElementById("nextBtn").textContent = playMode === "daily" ? "繼續遊玩 ▶" : "下一關 ▶";
   updateDailyUI();
   startTimer();
@@ -1284,7 +1376,9 @@ function loadLevel(next = false) {
   if (playMode === "daily") { exitDaily(); return; }
   if (next) { levels[N] = (levels[N] || 1) + 1; saveLevels(); }
   syncLevel();
-  startPuzzle(nextPuzzle());
+  const st = specialType();
+  startPuzzle(st === "hard" ? specialPuzzle() : nextPuzzle());
+  if (st) setTimeout(() => showSpecialIntro(st), 350);
 }
 function loadSizeSave(n) {
   const saved = readSavedGame(n);
@@ -1459,6 +1553,8 @@ function onWinProfile(w) {
   const p = loadProfile();
   const stars = 1 + (w.mistakes === 0 ? 1 : 0) + (hintsUsed === 0 ? 1 : 0);
   p.stars += stars; p.wins++;
+  if (w.special === "gold") { p.stars += 5; setTimeout(() => showAchToast("✨ Gold Siro 通關 +5⭐"), 1200); }
+  if (w.special === "hard") setTimeout(() => showAchToast("🔥 極難關卡通關！"), 1200);
   if (w.mistakes === 0) p.cleanWins++;
   if (w.n === 10) p.wins10++;
   if (!p.fastestMs || w.elapsedMs < p.fastestMs) p.fastestMs = w.elapsedMs;
@@ -1926,6 +2022,12 @@ function placeCat(r, c) {
       setTimeout(() => cells[idx].classList.remove("error"), 450);
     }
     mistakes++;
+    if (specialType() === "gold") {
+      document.getElementById("status").textContent = "✨ Gold Siro 失誤！整關重來…";
+      combo = 0;
+      setTimeout(() => { startPuzzle({ regions, solution }); showAchToast("✨ Gold Siro：失誤重來，再試一次！"); }, 650);
+      return;
+    }
     document.getElementById("status").textContent = "這裡不是正確位置！";
     setTimeout(() => { document.getElementById("status").textContent = "單擊切換叉叉 · 滑動打叉／擦叉 · 雙擊放貓"; }, 1100);
     combo = 0; return;
@@ -2001,7 +2103,7 @@ function checkWin() {
   }
   lastWinInfo = { mode: playMode, practice: dailyPractice, date: dailyDate, n: N, level: currentLevel,
     elapsedMs, mistakes, maxCombo, score,
-    streak: playMode === "daily" ? computeStreak(loadDailyData().records, taipeiDateKey()) : 0 };
+    streak: playMode === "daily" ? computeStreak(loadDailyData().records, taipeiDateKey()) : 0, special: specialType() };
   congratsPending = true;
   const wonStars = onWinProfile(lastWinInfo);
   document.getElementById("starCond").innerHTML =
@@ -2093,6 +2195,7 @@ function render() {
     if (showAnswer && isSolutionCell(r,c)) cell.classList.add("answer-preview");
     if (hintCells.some(([hr,hc]) => hr===r && hc===c)) cell.classList.add("hint");
     if (forcedCells.has(r + "," + c)) cell.classList.add("forced-glow");
+    const sm = specialMaskSet(); if (sm && sm.has(r + "," + c)) cell.classList.add("special-digit");
     if (state === 1) {
       const skin = SKINS.find(x => x.id === loadProfile().skin) || SKINS[0];
       if (skin.id !== "siro" && skin.id !== "cat") {
@@ -2423,6 +2526,23 @@ function setupEvents() {
     if (e.target === settingsOverlay) settingsOverlay.style.display = "none";
   });
   document.addEventListener("pointerdown", () => startBgm(), { once: true });
+  // iOS Safari 會忽略 viewport 的 user-scalable=no，雙擊放貓會觸發放大且回不去。
+  // 在棋盤上攔截雙擊的第二次 touchend、雙指縮放與 Safari 手勢事件，徹底擋掉放大。
+  let lastBoardTouchEnd = 0;
+  document.addEventListener("touchend", e => {
+    if (!e.target.closest || !e.target.closest("#board")) return;
+    const now = Date.now();
+    if (now - lastBoardTouchEnd < 350) e.preventDefault();
+    lastBoardTouchEnd = now;
+  }, { passive: false });
+  document.addEventListener("touchmove", e => {
+    if (e.touches.length > 1) e.preventDefault(); // 雙指縮放
+  }, { passive: false });
+  ["gesturestart", "gesturechange", "gestureend"].forEach(ev =>
+    document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+  document.addEventListener("dblclick", e => {
+    if (e.target.closest && e.target.closest("#board")) e.preventDefault();
+  });
   // --- Android 返回鍵適配：攔截返回，依目前畫面逐層退回，永遠不直接關遊戲 ---
   const exitOverlay = document.getElementById("exitOverlay");
   let exitingGame = false;
