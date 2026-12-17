@@ -2442,12 +2442,15 @@ function setupEvents() {
   // 所以改成「每次點畫面時補一層」，返回時消耗一層並逐層退回。
   let backTrapCount = 0;
   let lastBackAt = 0;
+  let lastHashNum = 0;
+  let lastArmAt = 0;
   const armBackTrap = () => {
+    lastArmAt = Date.now();
     if (exitingGame || backTrapCount >= 3) return;
-    try { history.pushState({ siro: true }, "", "#siro" + (backTrapCount + 1)); backTrapCount++; }
+    try { history.pushState({ siro: true }, "", "#siro" + (backTrapCount + 1)); backTrapCount++; lastHashNum = backTrapCount; }
     catch (e) {
       // 內嵌 iframe 可能禁止 pushState：改用改 hash 的方式建立歷史紀錄
-      try { location.hash = "siro" + (backTrapCount + 1); backTrapCount++; } catch (e2) {}
+      try { lastHashNum = backTrapCount + 1; location.hash = "siro" + (backTrapCount + 1); backTrapCount++; } catch (e2) {}
     }
   };
   document.addEventListener("pointerdown", armBackTrap, true);
@@ -2455,6 +2458,7 @@ function setupEvents() {
   const onBackNav = () => {
     if (exitingGame) return;
     const now = Date.now();
+    if (now - lastArmAt < 180) return; // 剛點擊補紀錄時瀏覽器回報的假返回，忽略
     if (now - lastBackAt < 250) return; // popstate 與 hashchange 可能同時觸發，只處理一次
     lastBackAt = now;
     backTrapCount = Math.max(0, backTrapCount - 1);
@@ -2462,7 +2466,15 @@ function setupEvents() {
     handleBack();
   };
   window.addEventListener("popstate", onBackNav);
-  window.addEventListener("hashchange", onBackNav);
+  // hashchange 只在 hash 編號變小（真的按返回）時才處理；
+  // 自己補歷史紀錄造成的 hash 變大不可誤判成返回（曾導致點進遊戲就跳關閉框）
+  window.addEventListener("hashchange", () => {
+    const m = location.hash.match(/^#siro(\d+)$/);
+    const num = m ? parseInt(m[1], 10) : 0;
+    const decreased = num < lastHashNum;
+    lastHashNum = num;
+    if (decreased) onBackNav();
+  });
   document.getElementById("exitNoBtn").onclick = () => {
     hideOverlay("exitOverlay"); playSound('click'); vibrate(8);
   };
