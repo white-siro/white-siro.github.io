@@ -178,6 +178,8 @@
   #homeDailyBtn { background: linear-gradient(135deg,#ffb74d,#ff9800); color: white; }
   #homeDailyBtn.done { background: linear-gradient(135deg,#81c784,#43a047); }
   #homeStatsBtn { background: #fff3e0; border: 1.5px solid #ffb74d; }
+  #homeQuickBtn { background: #fff3e0; border: 1.5px solid #ffb74d; }
+  body.dark #homeQuickBtn { background: #4a2f21; }
   body.dark .home-btn { background: #4a2f21; color: #ffe0cc; }
   body.dark #homeDailyBtn { background: linear-gradient(135deg,#ef8f00,#e65100); color: white; }
   body.dark #homeDailyBtn.done { background: linear-gradient(135deg,#43a047,#2e7d32); color: white; }
@@ -406,7 +408,7 @@
   .settings-card { max-height: 92dvh; overflow-y: auto; }
   #statsBtn { background: #fff3e0; color: #6d4c41; border: 1.5px solid #ffb74d; padding: 6px 10px; white-space: nowrap; }
   body.dark #statsBtn { background: #4a2f21; color: #ffe0cc; border-color: #ff9800; }
-  #statsOverlay, #dressOverlay {
+  #statsOverlay, #dressOverlay, #quickResultOverlay {
     position: absolute; inset: 0; z-index: 50; display: none;
     align-items: center; justify-content: center; padding: 18px;
     background: rgba(62,39,35,.45); backdrop-filter: blur(2px);
@@ -510,6 +512,7 @@
   body.home-mode .home-btn:nth-child(4) { animation-delay: .31s; }
   body.home-mode .home-btn:nth-child(5) { animation-delay: .36s; }
   body.home-mode .home-btn:nth-child(6) { animation-delay: .41s; }
+  body.home-mode .home-btn:nth-child(7) { animation-delay: .46s; }
   @keyframes homeRise { from { opacity: 0; transform: translateY(16px) scale(.96); }
                         to { opacity: 1; transform: translateY(0) scale(1); } }
   .overlay > div, .settings-card, .win-card { animation: cardPop .42s cubic-bezier(.34,1.56,.64,1) both; }
@@ -613,6 +616,7 @@
       </div>
       <div class="week-row" id="weekRow"></div>
       <div id="statsNote"></div>
+      <div class="size-stat" style="margin-top:10px"><b class="title">⚡ 快速模式最佳</b><div id="quickBest"></div></div>
       <div class="stats-sec">
         <div class="cal-head"><h3>📅 <span id="calTitle"></span></h3>
           <span><button class="cal-nav" id="calPrev">‹</button> <button class="cal-nav" id="calNext">›</button></span></div>
@@ -638,6 +642,14 @@
       <div class="stats-sec"><h3>👗 SIRO 換裝（星星／成就解鎖，點選裝備）</h3><div class="skin-row" id="outfitRow"></div></div>
       <div class="stats-sec"><h3>🐱 貓咪收集（點選換上棋盤）</h3><div class="skin-row" id="skinRow"></div></div>
       <button id="dressClose">完成</button>
+    </div>
+  </div>
+  <div id="quickResultOverlay">
+    <div class="settings-card stats-card-scroll">
+      <h2>⚡ 快速模式結算</h2>
+      <div id="quickResultBody"></div>
+      <button id="quickAgainBtn">⚡ 再來一次</button>
+      <button id="quickResultClose">完成</button>
     </div>
   </div>
   <div id="achToast"></div>
@@ -720,7 +732,8 @@
       <button class="home-btn" id="homeSize8"><b>8×8</b><span>經典挑戰</span></button>
       <button class="home-btn" id="homeSize10"><b>10×10</b><span>高手專區</span></button>
       <button class="home-btn wide" id="homeDailyBtn"><b>📅 每日挑戰</b><span>8×8 每日一題</span></button>
-      <button class="home-btn wide" id="homeStatsBtn"><b>🏆 戰績</b><span>連勝與最佳時間</span></button>
+      <button class="home-btn" id="homeStatsBtn"><b>🏆 戰績</b><span>連勝與最佳時間</span></button>
+      <button class="home-btn" id="homeQuickBtn"><b>⚡ 快速模式</b><span>60 秒完成幾題</span></button>
     </div>
   </div>
   <button id="backBtn" class="game-only">🏠 首頁</button>
@@ -1449,15 +1462,27 @@ const QUICK5 = [{"n": 5, "regions": "1100011000112004424344443", "solution": [3,
 let quickMode = null; // {endsAt, count, idx, timer}
 function quickPuzzle() {
   const size = [4,5,6][quickMode.idx % 3]; quickMode.idx++;
-  if (size === 5) { const q = QUICK5[Math.floor(Math.random()*QUICK5.length)];
-    return { n: 5, regions: q.regions, solution: q.solution, label: "⚡ 快速模式 5×5" }; }
-  const pool = PUZZLE_POOL[size];
-  const [regStr, solStr] = pool[Math.floor(Math.random()*pool.length)].split("|");
-  return { n: size, regions: regStr, solution: [...solStr].map(Number),
+  // 記錄玩過的題目（regions 字串），玩過的跳過；該尺寸全玩完才重置
+  let played = [];
+  try { played = JSON.parse(localStorage.getItem("siro-quick-played") || "[]"); } catch(e) {}
+  const playedSet = new Set(played);
+  const candidates = size === 5
+    ? QUICK5.map(q => ({ key: "5:" + q.regions, n: 5, regions: q.regions, solution: q.solution }))
+    : PUZZLE_POOL[size].map(e => { const [r, so] = e.split("|");
+        return { key: size + ":" + r, n: size, regions: r, solution: [...so].map(Number) }; });
+  let fresh = candidates.filter(c => !playedSet.has(c.key));
+  if (!fresh.length) { // 全玩完了，清除該尺寸紀錄重新開始
+    played = played.filter(k => !k.startsWith(size + ":"));
+    fresh = candidates;
+  }
+  const pick = fresh[Math.floor(Math.random() * fresh.length)];
+  played.push(pick.key);
+  try { localStorage.setItem("siro-quick-played", JSON.stringify(played)); } catch(e) {}
+  return { n: pick.n, regions: pick.regions, solution: pick.solution,
            label: `⚡ 快速模式 ${size}×${size}` };
 }
-function startQuickMode() {
-  quickMode = { endsAt: Date.now() + 60000, count: 0, idx: 0, timer: null };
+function startQuickMode(fromTest) {
+  quickMode = { endsAt: Date.now() + 60000, count: 0, idx: 0, timer: null, fromTest: !!fromTest, records: [], puzzleStart: Date.now(), puzzleMistakes: 0 };
   enterTestPuzzle(quickPuzzle());
   document.body.classList.add("quick-mode");
   const tick = () => {
@@ -1474,12 +1499,55 @@ function startQuickMode() {
 function endQuickMode() {
   if (!quickMode) return;
   clearInterval(quickMode.timer);
-  const count = quickMode.count; quickMode = null;
+  const count = quickMode.count, fromTest = quickMode.fromTest, records = quickMode.records;
+  quickMode = null;
   document.body.classList.remove("quick-mode");
   playSound('win'); vibrate([30,40,30,40,60]);
   exitTest(); goHome();
-  document.getElementById("testOverlay").style.display = "flex";
-  showAchToast(`⚡ 快速模式結束：60 秒完成 ${count} 題！`);
+  showQuickResult(count, records, fromTest);
+}
+function showQuickResult(count, records, fromTest) {
+  const bySize = { 4: 0, 5: 0, 6: 0 };
+  let totalMistakes = 0, fastest = null;
+  records.forEach(r => { bySize[r.n] = (bySize[r.n] || 0) + 1; totalMistakes += r.mistakes;
+    if (!fastest || r.sec < fastest.sec) fastest = r; });
+  const avg = count ? (records.reduce((a, r) => a + r.sec, 0) / count) : 0;
+  let best = 0;
+  try { best = parseInt(localStorage.getItem("siro-quick-best") || "0", 10) || 0;
+    const rec = { count, avg, totalMistakes, bySize, records,
+      fastest: fastest ? { n: fastest.n, sec: fastest.sec } : null,
+      date: new Date().toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" }) };
+    localStorage.setItem("siro-quick-last-record", JSON.stringify(rec));
+    if (count >= best) { best = count; localStorage.setItem("siro-quick-best", String(count));
+      localStorage.setItem("siro-quick-best-record", JSON.stringify(rec));
+    } } catch(e) {}
+  const praise = count >= 6 ? "天才 SIRO！手速快到貓咪都追不上 🎺"
+    : count >= 4 ? "太厲害了！這手速是高手等級 ⚡"
+    : count >= 2 ? "很棒！節奏越來越順了 🤍"
+    : count >= 1 ? "完成第一題！下次挑戰更多 💪"
+    : "差一點點！再試一次，SIRO 陪你 🤍";
+  const rows = records.map((r, i) =>
+    `<div class="mission-row"><span>第 ${i + 1} 題 · ${r.n}×${r.n}</span><b>${r.sec.toFixed(1)} 秒${r.mistakes ? ` · 失誤 ${r.mistakes}` : " · 零失誤 ✨"}</b></div>`).join("");
+  document.getElementById("quickResultBody").innerHTML =
+    `<div style="text-align:center;font-size:1.05rem;font-weight:800;margin:4px 0 10px">${praise}</div>
+     <div class="stats-grid">
+       <div class="win-stat"><b>${count} 題</b><span>60 秒完成</span></div>
+       <div class="win-stat"><b>${best} 題</b><span>歷史最佳</span></div>
+       <div class="win-stat"><b>${count ? avg.toFixed(1) + " 秒" : "--"}</b><span>平均每題</span></div>
+       <div class="win-stat"><b>${totalMistakes} 次</b><span>總失誤</span></div>
+     </div>
+     <div class="mission-row"><span>尺寸分布</span><b>4×4 ×${bySize[4] || 0} · 5×5 ×${bySize[5] || 0} · 6×6 ×${bySize[6] || 0}</b></div>
+     ${fastest ? `<div class="mission-row"><span>⚡ 最快一題</span><b>${fastest.n}×${fastest.n} · ${fastest.sec.toFixed(1)} 秒</b></div>` : ""}
+     ${rows || '<div class="mission-row"><span>這次沒有完成題目</span><b>再接再厲</b></div>'}`;
+  const ov = document.getElementById("quickResultOverlay");
+  ov.style.display = "flex";
+  document.getElementById("quickResultClose").onclick = () => {
+    ov.style.display = "none"; playSound('click'); vibrate(8);
+    if (fromTest) document.getElementById("testOverlay").style.display = "flex";
+  };
+  document.getElementById("quickAgainBtn").onclick = () => {
+    ov.style.display = "none"; playSound('click'); vibrate(10); startQuickMode(fromTest);
+  };
 }
 function enterTestPuzzle(tp) {
   // 進入測試前快照目前狀態，離開時原樣還原（測試不存檔、不計戰績）
@@ -1984,6 +2052,21 @@ function renderProfileSections() {
   }
   document.getElementById("sizeStats").innerHTML = statsHtml;
   document.getElementById("statStars").textContent = p.stars;
+  try {
+    const qb = JSON.parse(localStorage.getItem("siro-quick-best-record") || "null")
+      || JSON.parse(localStorage.getItem("siro-quick-last-record") || "null");
+    const qCount = parseInt(localStorage.getItem("siro-quick-best") || "0", 10) || 0;
+    document.getElementById("quickBest").innerHTML = qb
+      ? `<div class="mission-row"><span>🏆 最佳紀錄</span><b>60 秒 ${qb.count} 題</b></div>
+         <div class="mission-row"><span>尺寸分布</span><b>4×4 ×${qb.bySize[4]||0} · 5×5 ×${qb.bySize[5]||0} · 6×6 ×${qb.bySize[6]||0}</b></div>
+         <div class="mission-row"><span>平均每題 / 總失誤</span><b>${qb.avg.toFixed(1)} 秒 / ${qb.totalMistakes} 次</b></div>
+         ${qb.fastest ? `<div class="mission-row"><span>⚡ 最快一題</span><b>${qb.fastest.n}×${qb.fastest.n} · ${qb.fastest.sec.toFixed(1)} 秒</b></div>` : ""}
+         <div class="mission-row"><span>紀錄日期</span><b>${qb.date}</b></div>
+         ${(qb.records || []).map((r, i) =>
+           `<div class="mission-row"><span>第 ${i + 1} 題 · ${r.n}×${r.n}</span><b>${r.sec.toFixed(1)} 秒${r.mistakes ? ` · 失誤 ${r.mistakes}` : " · 零失誤 ✨"}</b></div>`).join("")}`
+      : qCount ? `<div class="mission-row"><span>🏆 最佳紀錄</span><b>60 秒 ${qCount} 題</b></div>`
+      : `<div class="mission-row"><span>還沒有紀錄</span><b>去首頁挑戰 ⚡</b></div>`;
+  } catch(e) {}
   const m = todaysMissions(p);
   document.getElementById("missionList").innerHTML = m.ids.map(id => {
     const def = MISSION_POOL.find(x => x.id === id);
@@ -2416,8 +2499,13 @@ function checkWin() {
   clearSavedGame();
   if (quickMode) {
     quickMode.count++;
+    quickMode.records.push({ n: N, sec: (Date.now() - quickMode.puzzleStart) / 1000, mistakes });
     playSound('win'); vibrate([20,30,20]);
-    if (Date.now() < quickMode.endsAt) { enterTestPuzzle(quickPuzzle()); return true; }
+    if (Date.now() < quickMode.endsAt) {
+      enterTestPuzzle(quickPuzzle());
+      quickMode.puzzleStart = Date.now();
+      return true;
+    }
     endQuickMode(); return true;
   }
   const elapsedMs = stopTimer();
@@ -2800,6 +2888,7 @@ function setupEvents() {
   });
   const statsOverlay = document.getElementById("statsOverlay");
   document.getElementById("homeStatsBtn").onclick = () => { openStats(); playSound('click'); vibrate(8); };
+  document.getElementById("homeQuickBtn").onclick = () => { playSound('click'); vibrate(10); startQuickMode(false); };
   const dressOverlay = document.getElementById("dressOverlay");
   document.getElementById("homeDressBtn").onclick = () => {
     renderProfileSections(); renderOutfit(); dressOverlay.style.display = "flex"; playSound('click'); vibrate(8);
@@ -2890,7 +2979,7 @@ function setupEvents() {
     const qb = document.createElement("button");
     qb.className = "test-puzzle-btn";
     qb.innerHTML = `⚡ 快速模式（60 秒）<small>4×4／5×5／6×6 穿插，看能完成幾題</small>`;
-    qb.onclick = () => { playSound('click'); vibrate(10); startQuickMode(); };
+    qb.onclick = () => { playSound('click'); vibrate(10); startQuickMode(true); };
     list.appendChild(qb);
     const parts = SPECIAL_PUZZLES["3"].split("|");
     const tp = { digit: "3", n: 10, regions: parts[0],
