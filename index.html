@@ -815,8 +815,8 @@
   </header>
   <div class="level-info game-only" id="levelInfo">第 1 關</div>
   <div class="rules game-only">
-    <div class="rule-card">🎨 一色一貓</div>
-    <div class="rule-card">➡️ 行/列各一</div>
+    <div class="rule-card" id="ruleColor">🎨 一色一貓</div>
+    <div class="rule-card" id="ruleRow">➡️ 行/列各一</div>
     <div class="rule-card">🚫 不能相鄰</div>
   </div>
   <div class="progress game-only" id="hearts" style="display:none;font-size:1rem;letter-spacing:2px"></div>
@@ -1802,9 +1802,11 @@ function startPuzzle(puz, restored = null) {
     : playMode === "double"
     ? `🐱🐱 雙倍模式 · 第 ${doubleLevel} 關 · 8×8`
     : playMode === "daily"
-    ? `📅 每日挑戰 ${String(dailyDate).slice(5).replace("-", "/")} · 8×8${dailyPractice ? " · 練習" : dailyDate !== taipeiDateKey() ? " · 補玩" : ""}`
+    ? `📅 每日挑戰 ${String(dailyDate).slice(5).replace("-", "/")} · ${N}×${N}${dailyPractice ? " · 練習" : dailyDate !== taipeiDateKey() ? " · 補玩" : ""}`
     : `第 ${currentLevel} 關 · ${N}×${N}` + (specialType() === "hard" ? " · 🔥 極難" : specialType() === "gold" ? " · ✨ Gold Siro" : currentLevel % 10 === 0 ? " · ★ HARD" : "");
   updateHearts();
+  document.getElementById("ruleColor").textContent = catsPer > 1 ? "🎨 一色兩貓" : "🎨 一色一貓";
+  document.getElementById("ruleRow").textContent = catsPer > 1 ? "➡️ 行/列各兩" : "➡️ 行/列各一";
   document.body.classList.toggle("gold-mode", specialType() === "gold");
   document.getElementById("nextBtn").textContent = playMode === "test" ? "🧪 回測試頁" : playMode === "daily" ? "繼續遊玩 ▶" : "下一關 ▶";
   document.getElementById("shareResultBtn").style.display = playMode === "test" ? "none" : "";
@@ -2954,6 +2956,12 @@ function render() {
       pat.className = "pattern";
       pat.textContent = REGION_ICONS[reg % REGION_ICONS.length];
       pat.style.fontSize = Math.max(13, Math.floor(cellSize * 0.48)) + "px";
+      const bgHex = cell.style.background;
+      const rgb = bgHex.match(/\d+/g);
+      if (rgb) {
+        const lum = (0.299*rgb[0] + 0.587*rgb[1] + 0.114*rgb[2]) / 255;
+        pat.style.color = lum < 0.55 ? "rgba(255,255,255,.6)" : "rgba(90,90,90,.22)";
+      }
       cell.appendChild(pat);
     }
     const state = board[r][c];
