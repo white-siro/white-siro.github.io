@@ -213,8 +213,9 @@
   #homeDailyBtn { background: linear-gradient(135deg,#ffb74d,#ff9800); color: white; }
   #homeDailyBtn.done { background: linear-gradient(135deg,#81c784,#43a047); }
   #homeStatsBtn { background: #fff3e0; border: 1.5px solid #ffb74d; }
-  #homeQuickBtn { background: #fff3e0; border: 1.5px solid #ffb74d; }
-  body.dark #homeQuickBtn { background: #4a2f21; }
+  #homeQuickBtn, #homeDoubleBtn { background: #fff3e0; border: 1.5px solid #ffb74d; }
+  #homeDoubleBtn b { white-space: nowrap; font-size: 1.15rem; }
+  body.dark #homeQuickBtn, body.dark #homeDoubleBtn { background: #4a2f21; }
   body.dark .home-btn { background: #4a2f21; color: #ffe0cc; }
   body.dark #homeDailyBtn { background: linear-gradient(135deg,#ef8f00,#e65100); color: white; }
   body.dark #homeDailyBtn.done { background: linear-gradient(135deg,#43a047,#2e7d32); color: white; }
@@ -419,6 +420,11 @@
     border-radius: 50%; padding: 0; font-size: 1rem; display: none; align-items: center; justify-content: center;
   }
   body.home-mode #homeDressBtn { display: flex; }
+  #homeStatsBtn { position:absolute; top:142px; right:12px; z-index:12; width:34px; height:34px;
+    border-radius:50%; padding:0; font-size:1rem; display:none; align-items:center; justify-content:center; }
+  body.home-mode #homeStatsBtn { display:flex; }
+  #homeStatsBtn .dress-label { position:absolute; top:36px; left:50%; transform:translateX(-50%);
+    font-size:.62rem; font-weight:800; color:#8d6e63; white-space:nowrap; pointer-events:none; }
   #homeDressBtn .dress-label { position: absolute; top: 36px; left: 50%; transform: translateX(-50%);
     font-size: .62rem; font-weight: 800; color: #8d6e63; white-space: nowrap; pointer-events: none; }
   body.dark #homeDressBtn .dress-label { color: #d7b8a3; }
@@ -610,6 +616,7 @@
   <button id="testBtn" aria-label="測試">🧪<span class="test-label">測試</span></button>
   <button id="settingsBtn" aria-label="設定">⚙️</button>
   <button id="homeDressBtn" aria-label="換衣間">👗<span class="dress-label">換衣</span></button>
+  <button id="homeStatsBtn" aria-label="戰績">🏆<span class="dress-label">戰績</span></button>
   <div id="settingsOverlay">
     <div class="settings-card">
       <h2>設定</h2>
@@ -795,7 +802,7 @@
       <button class="home-btn" id="homeSize8"><b>8×8</b><span>經典挑戰</span></button>
       <button class="home-btn" id="homeSize10"><b>10×10</b><span>高手專區</span></button>
       <button class="home-btn wide" id="homeDailyBtn"><b>📅 每日挑戰</b><span>8×8 每日一題</span></button>
-      <button class="home-btn" id="homeStatsBtn"><b>🏆 戰績</b><span>連勝與最佳時間</span></button>
+      <button class="home-btn" id="homeDoubleBtn"><b>🐱🐱 雙倍模式</b><span>8×8 · 每色兩隻</span></button>
       <button class="home-btn" id="homeQuickBtn"><b>⚡ 快速模式</b><span>60 秒完成幾題</span></button>
     </div>
   </div>
@@ -1308,7 +1315,7 @@ function updateProgressIcons() {
   row.innerHTML = "";
   let placed = 0;
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (board[r][c] === 1) placed++;
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < N * catsPer; i++) {
     const icon = document.createElement("div");
     icon.className = "progress-icon" + (i < placed ? " done" : "") + (i === placed - 1 ? " just-done" : "");
     const img = document.createElement("img");
@@ -1321,7 +1328,7 @@ function updateProgress() {
   let count = 0;
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (board[r][c] === 1) count++;
   const el = document.getElementById("progress");
-  if (el) el.textContent = `進度：${count} / ${N}`;
+  if (el) el.textContent = `進度：${count} / ${N * catsPer}`;
   updateProgressIcons();
 }
 
@@ -1651,6 +1658,18 @@ function showQuickResult(count, records, fromTest) {
     ov.style.display = "none"; playSound('click'); vibrate(10); startQuickMode(fromTest);
   };
 }
+function enterDouble() {
+  saveGame();
+  try { doubleLevel = parseInt(localStorage.getItem("siro-double-level") || "1", 10) || 1; } catch(e) {}
+  playMode = "double"; catsPer = 2; N = 8; modeSize = 8;
+  const puz = DOUBLE_POOL[(doubleLevel - 1) % DOUBLE_POOL.length];
+  const reg = [];
+  for (let r = 0; r < 8; r++) reg.push([...puz.r.slice(r*8, r*8+8)].map(ch => parseInt(ch, 16)));
+  document.body.classList.remove("home-mode");
+  pausedElapsedMs = null;
+  startPuzzle({ regions: reg, solution: puz.s });
+  document.getElementById("status").textContent = "🐱🐱 雙倍模式：每色/列/欄 2 隻 · 不能相鄰";
+}
 function enterTestPuzzle(tp) {
   // 進入測試前快照目前狀態，離開時原樣還原（測試不存檔、不計戰績）
   if (playMode !== "test") {
@@ -1659,19 +1678,19 @@ function enterTestPuzzle(tp) {
       dailyDate, dailyPractice, gameWon,
       pausedElapsedMs: (!gameWon && regions.length) ? Math.max(0, Date.now() - startTime) : pausedElapsedMs };
   }
-  playMode = "test"; testDigit = tp.digit || null; testMaskId = (tp.maskId === undefined ? null : tp.maskId); testLabel = tp.label || null; N = tp.n;
+  playMode = "test"; catsPer = tp.catsPer || 1; testDigit = tp.digit || null; testMaskId = (tp.maskId === undefined ? null : tp.maskId); testLabel = tp.label || null; N = tp.n;
   const reg = [];
   for (let r = 0; r < N; r++) reg.push([...tp.regions.slice(r * N, (r + 1) * N)].map(ch => parseInt(ch, 16)));
   document.getElementById("testOverlay").style.display = "none";
   document.body.classList.remove("home-mode");
   pausedElapsedMs = null;
-  startPuzzle({ regions: reg, solution: tp.solution.map((c, r) => [r, c]) });
+  startPuzzle({ regions: reg, preplace: tp.preplace, solution: tp.solutionPairs || tp.solution.map((c, r) => [r, c]) });
   document.getElementById("status").textContent = "🧪 測試題：不影響進度與戰績 · 雙擊放貓";
 }
 function exitTest() {
   if (quickMode) { clearInterval(quickMode.timer); quickMode = null; document.body.classList.remove("quick-mode"); }
   // 還原進入測試前的狀態（尺寸/關卡/盤面/分數），再回首頁
-  const snap = testSnapshot; testSnapshot = null; testDigit = null; testMaskId = null; testLabel = null;
+  const snap = testSnapshot; testSnapshot = null; catsPer = 1; testDigit = null; testMaskId = null; testLabel = null;
   if (snap) {
     playMode = snap.playMode; N = snap.N; modeSize = snap.modeSize || snap.N; currentLevel = snap.currentLevel;
     dailyDate = snap.dailyDate; dailyPractice = snap.dailyPractice;
@@ -1708,7 +1727,7 @@ function nextPuzzle() {
 }
 function clearHint() { hintCells = []; hintLevel = 0; hintSig = ""; }
 function saveGame() {
-  if (playMode === "test") return; // 測試題不存檔
+  if (playMode === "test" || playMode === "double") return;
   if (document.body.classList.contains("home-mode")) return;
   if (restoringSave || gameWon || !regions.length || !solution.length) return;
   try {
@@ -1768,6 +1787,7 @@ function startPuzzle(puz, restored = null) {
     : (playMode === "test" && testMaskId !== null ? testMaskId : -1);
   window.regionColors = assignContrastColors(regions, maskId);
   board = restored ? restored.board.map(row => [...row]) : Array.from({length:N}, () => Array(N).fill(0));
+  if (!restored && puz.preplace) puz.preplace.forEach(([r,c]) => { board[r][c] = 1; });
   history = []; showAnswer = false;
   score = restored ? (restored.score || 0) : 0;
   combo = restored ? (restored.combo || 0) : 0;
@@ -1779,6 +1799,8 @@ function startPuzzle(puz, restored = null) {
   document.getElementById("winOverlay").style.display = "none";
   document.getElementById("levelInfo").textContent = playMode === "test"
     ? (testDigit ? `🧪 測試 · ${N}×${N} · 數字 ${testDigit}` : `🧪 測試 v2 · ${testLabel || (N + "×" + N + " 一般題")}`)
+    : playMode === "double"
+    ? `🐱🐱 雙倍模式 · 第 ${doubleLevel} 關 · 8×8`
     : playMode === "daily"
     ? `📅 每日挑戰 ${String(dailyDate).slice(5).replace("-", "/")} · 8×8${dailyPractice ? " · 練習" : dailyDate !== taipeiDateKey() ? " · 補玩" : ""}`
     : `第 ${currentLevel} 關 · ${N}×${N}` + (specialType() === "hard" ? " · 🔥 極難" : specialType() === "gold" ? " · ✨ Gold Siro" : currentLevel % 10 === 0 ? " · ★ HARD" : "");
@@ -2275,6 +2297,7 @@ function congratsText(w) {
   return `🎉 ${w.boardN || w.n}×${w.boardN || w.n} 第 ${w.level} 關 ${sec} 秒、${clean}、連擊 ${w.maxCombo}，${praise}`;
 }
 function goHome() {
+  if (playMode === "double") { playMode = "normal"; catsPer = 1; }
   if (playMode === "test") exitTest();
   saveGame();
   if (!gameWon && regions.length) pausedElapsedMs = Math.max(0, Date.now() - startTime);
@@ -2593,6 +2616,9 @@ function placeCat(r, c) {
 // 玩家自己推理發現「某幾列只有某幾種顏色」後，用工具快速執行：
 // 選列/欄範圍 → 點盤面選顏色（可多選）→ 範圍外同色全部打叉（可復原）
 let batchMode = false, batchAxis = "row", batchStart = 0, batchEnd = 2;
+let catsPer = 1;
+const DOUBLE_POOL = [{"r": "3332222233322662333066665550006600100777011104440000044400000444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "1112222411114444511444445554444455544333577740006664400066666000", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "3344444433344222333422220000266277776666777777667777711175557777", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6665555566655555666533350005544455555444111154447777222277772222", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "2222111222222222222200027777742277774444555564445556666653333666", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4444111444444444444433342224400026600000766665557667655577777555", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6660000466603304660033345553333411111444177712441111122211111111", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "2255555522222551221166613331611111111111044411110007777700007777", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "2221111122227711522777715555777455500444033300000000000006660000", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "3333555633336666111444461116666611166666022266660007777700007777", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "0333111100031111333377723333222233333222555534445555344456663444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "7777777711122225333222253333555536355444566650005555500055555000", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "3333222733337777555700075557077751577777111177771111644466666666", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "5555777755557777555566671115555531555222333330004444300044443000", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "2222333322223343266444436661444366611555100011111111111117777111", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "2222777722227777444666674444444444444000411135554433355543333555", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4443222344433333444333335553333353331111566611115556000057770000", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6777777766677777777711173337555522775555222240504224400044444000", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "0004444000000000003055503333000033336777666661112222611122226111", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "2226333322266666226666667776666656661111544411115500000055555000", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4441111644411156444155560006666666666666733362267777622277776222", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "7774000477744444777444442224444422444666255511162333311123333111", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6600000166600021666022215551111111111111433311114444777744447777", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6666222266677777664777744444444444444000433344554111155541111555", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6666000066660000111277701112222233112444355522223522222233333222", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4444555144461111466600016666011111111111322211713333777733337777", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "5555333355553333666577726666622222222222200024442022244421112444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "0000000022200000666011106660044463000444633334446333777755557777", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "0000000044400000000055551110555526600333266667732266677722222777", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4444555544445555777122257771111177711000111111111311166633333336", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "3332222533335555335555570005555755555777511147776666444466666444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "7777555177771511000011110000133344443333422244334444466644444444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6655555566655000666400007774003344743333444443334444411142224444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "5555222255551111000011170000177700007777066607440000044403334444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "2222333022277300277777704440000010000000166600001155555511111555", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "7777333277776222000266620002222200022222455522214444211144441111", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "5555777566655555222544452222455520005555000005331111333311111333", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "1111222211112222444455574444077740000777066603770000033300000000", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4445555544410555444100002221000011111333166617771116177711111177", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4444444400044444110422241114444411133666733335557333555577777755", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "0000666600000000000011107770444452004444522223335522233355555333", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "5555222255552222444400064444066643333666333333663333311137773333", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "7777444777777777777766665557700031117000311120003311222233332222", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6666222266662222666677770006666600066111055564440333344433333444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4444777744447777444422225554444466664111666643330006433300000333", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "5555111155550111533400013334444433344666422247774444477744444777", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "2222777733322222555222225552222255112666111114441000144400000444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "4444111144441111555777755555555555555222500006665000066653330666", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "5553333355523333155222201112000044220000466644444444444447774444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}, {"r": "6666222666666666666600061116550673335555733345557333444477777444", "s": [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]]}];
+let doubleLevel = 1;
 let batchRows = new Set(), batchCols = new Set();
 function renderBatchPanel() {
   const panel = document.getElementById("batchPanel");
@@ -2773,11 +2799,22 @@ function recomputeAutoMarks() {
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (board[r][c] === 3) board[r][c] = 0;
   const cats = [];
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (board[r][c] === 1) cats.push([r,c]);
+  if (settings.autoX && catsPer > 1) {
+    const full = (cells) => cells.filter(([r,c]) => board[r][c] === 1).length >= catsPer;
+    const mark = (cells) => { if (full(cells)) cells.forEach(([r,c]) => { if (board[r][c] === 0) board[r][c] = 3; }); };
+    for (let i = 0; i < N; i++) {
+      mark([...Array(N).keys()].map(c => [i, c]));
+      mark([...Array(N).keys()].map(r => [r, i]));
+      mark([...Array(N).keys()].flatMap(r => [...Array(N).keys()].map(c => [r,c])).filter(([r,c]) => getRegion(r,c) === i));
+    }
+  }
   if (settings.autoX) cats.forEach(([cr,cc]) => {
-    for (let c = 0; c < N; c++) if (board[cr][c] === 0) board[cr][c] = 3;
-    for (let r = 0; r < N; r++) if (board[r][cc] === 0) board[r][cc] = 3;
-    const reg = getRegion(cr, cc);
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (getRegion(r,c) === reg && board[r][c] === 0) board[r][c] = 3;
+    if (catsPer === 1) {
+      for (let c = 0; c < N; c++) if (board[cr][c] === 0) board[cr][c] = 3;
+      for (let r = 0; r < N; r++) if (board[r][cc] === 0) board[r][cc] = 3;
+      const reg = getRegion(cr, cc);
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (getRegion(r,c) === reg && board[r][c] === 0) board[r][c] = 3;
+    }
     for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
       if (dr===0 && dc===0) continue;
       const nr = cr+dr, nc = cc+dc;
@@ -2790,11 +2827,13 @@ function recomputeAutoMarks() {
 function checkWin() {
   const cats = [];
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (board[r][c] === 1) cats.push([r,c]);
-  if (cats.length !== N) return false;
-  const rows = new Set(), cols = new Set(), regs = new Set();
+  if (cats.length !== N * catsPer) return false;
+  const rows = {}, cols = {}, regs = {}, boxes = {};
   for (const [r,c] of cats) {
-    if (rows.has(r) || cols.has(c) || regs.has(getRegion(r,c))) return false;
-    rows.add(r); cols.add(c); regs.add(getRegion(r,c));
+    const box = Math.floor(r/2)*2 + Math.floor(c/4);
+    rows[r] = (rows[r]||0)+1; cols[c] = (cols[c]||0)+1;
+    regs[getRegion(r,c)] = (regs[getRegion(r,c)]||0)+1; boxes[box] = (boxes[box]||0)+1;
+    if (rows[r] > catsPer || cols[c] > catsPer || regs[getRegion(r,c)] > catsPer) return false;
     for (const [r2,c2] of cats) if ((r!==r2 || c!==c2) && isAdjacent(r,c,r2,c2)) return false;
   }
   gameWon = true;
@@ -2884,18 +2923,18 @@ function render() {
   // 某一列/欄/顏色區域只剩一格可放時，那格發光提示
   const forcedCells = new Set();
   if (!gameWon && board.length === N) {
-    const placedRows = new Set(), placedCols = new Set(), placedRegs = new Set();
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++)
-      if (board[r][c] === 1) { placedRows.add(r); placedCols.add(c); placedRegs.add(getRegion(r,c)); }
-    const checkGroup = cells => { if (cells.length === 1) forcedCells.add(cells[0][0] + "," + cells[0][1]); };
-    for (let r = 0; r < N; r++) if (!placedRows.has(r))
-      checkGroup([...Array(N).keys()].filter(c => board[r][c] === 0).map(c => [r,c]));
-    for (let c = 0; c < N; c++) if (!placedCols.has(c))
-      checkGroup([...Array(N).keys()].filter(r => board[r][c] === 0).map(r => [r,c]));
-    for (let g = 0; g < N; g++) if (!placedRegs.has(g)) {
+    const placedCount = (cells) => cells.filter(([r,c]) => board[r][c] === 1).length;
+    const checkGroup = cells => {
+      const cand = cells.filter(([r,c]) => board[r][c] === 0);
+      if (cand.length > 0 && cand.length === catsPer - placedCount(cells))
+        cand.forEach(([r,c]) => forcedCells.add(r + "," + c));
+    };
+    for (let r = 0; r < N; r++) checkGroup([...Array(N).keys()].map(c => [r,c]));
+    for (let c = 0; c < N; c++) checkGroup([...Array(N).keys()].map(r => [r,c]));
+    for (let g = 0; g < N; g++) {
       const cells = [];
       for (let r = 0; r < N; r++) for (let c = 0; c < N; c++)
-        if (getRegion(r,c) === g && board[r][c] === 0) cells.push([r,c]);
+        if (getRegion(r,c) === g) cells.push([r,c]);
       checkGroup(cells);
     }
   }
@@ -3255,6 +3294,7 @@ function setupEvents() {
   });
   const statsOverlay = document.getElementById("statsOverlay");
   document.getElementById("homeStatsBtn").onclick = () => { openStats(); playSound('click'); vibrate(8); };
+  document.getElementById("homeDoubleBtn").onclick = () => { playSound('click'); vibrate(10); enterDouble(); };
   document.getElementById("homeQuickBtn").onclick = () => { playSound('click'); vibrate(10); startQuickMode(false); };
   const dressOverlay = document.getElementById("dressOverlay");
   document.getElementById("homeDressBtn").onclick = () => {
@@ -3333,6 +3373,9 @@ function setupEvents() {
   });
   document.getElementById("nextBtn").onclick = () => { playSound('click'); vibrate(15);
     if (playMode === "test") { exitTest(); goHome(); document.getElementById("testOverlay").style.display = "flex"; return; }
+    if (playMode === "double") { doubleLevel++;
+      try { localStorage.setItem("siro-double-level", String(doubleLevel)); } catch(e) {}
+      enterDouble(); return; }
     loadLevel(true); };
   const settingsOverlay = document.getElementById("settingsOverlay");
   const testOverlay = document.getElementById("testOverlay");
@@ -3429,6 +3472,41 @@ function setupEvents() {
         regions: "22221111110000022221111111100022222111111000022231114440000022333144444000022233333545556022333555555566033333a5555c5667833aaaaac5cc777833aaddccccb79988aaaadccccbb998888aadccccbbbb88888adddccceeb88888ddddcccebb88dddddeeeeeebb",
         solution: [..."a41368ce0d2b957"].map(ch => parseInt(ch, 16)) }); };
     list.appendChild(big);
+    { const b = document.createElement("button");
+      b.className = "test-puzzle-btn";
+      b.innerHTML = `🐱🐱 雙倍 8×8 · 1<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
+      b.onclick = () => { playSound('click'); vibrate(10);
+        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 1", catsPer: 2,
+          regions: "7776666477744444777400044444454444444555333355553333311122222222", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
+      list.appendChild(b); }
+    { const b = document.createElement("button");
+      b.className = "test-puzzle-btn";
+      b.innerHTML = `🐱🐱 雙倍 8×8 · 2<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
+      b.onclick = () => { playSound('click'); vibrate(10);
+        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 2", catsPer: 2,
+          regions: "7777444477770004777700043337004477776555766661117666611172222111", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
+      list.appendChild(b); }
+    { const b = document.createElement("button");
+      b.className = "test-puzzle-btn";
+      b.innerHTML = `🐱🐱 雙倍 8×8 · 3<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
+      b.onclick = () => { playSound('click'); vibrate(10);
+        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 3", catsPer: 2,
+          regions: "3335555533335555223200022222222222222444777722667777266671111666", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
+      list.appendChild(b); }
+    { const b = document.createElement("button");
+      b.className = "test-puzzle-btn";
+      b.innerHTML = `🐱🐱 雙倍 8×8 · 4<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
+      b.onclick = () => { playSound('click'); vibrate(10);
+        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 4", catsPer: 2,
+          regions: "4422222244422222444255526662500022222000233311007771111177777711", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
+      list.appendChild(b); }
+    { const b = document.createElement("button");
+      b.className = "test-puzzle-btn";
+      b.innerHTML = `🐱🐱 雙倍 8×8 · 5<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
+      b.onclick = () => { playSound('click'); vibrate(10);
+        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 5", catsPer: 2,
+          regions: "1110000011104400113044443335444522555555266622222222222227772222", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
+      list.appendChild(b); }
     const big2 = document.createElement("button");
     big2.className = "test-puzzle-btn";
     big2.innerHTML = `🗺️ 15×15 超大盤面 2<small>慢慢解 · 每區跨度≤8 · 唯一解已驗證 · 雙指縮放／✋移動</small>`;
