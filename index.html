@@ -892,6 +892,15 @@
       <button id="dailyDoneClose">知道了</button>
     </div>
   </div>
+  <div id="restartConfirmOverlay" style="position:absolute;inset:0;z-index:90;display:none;align-items:center;justify-content:center;background:rgba(60,40,20,.45);padding:16px">
+    <div class="settings-card">
+      <div class="daily-done-text">🔄 重來本關嗎？<br><small>目前的進度會清除，重新開始這一題</small></div>
+      <div class="exit-btns">
+        <button id="restartNoBtn">不要，繼續玩</button>
+        <button id="restartYesBtn">是，重來本關</button>
+      </div>
+    </div>
+  </div>
   <div id="exitOverlay">
     <div class="settings-card">
       <div class="daily-done-text">🤍 要關閉 SIRO DOKU 嗎？<br><small>進度都自動存好了，下次回來接著玩</small></div>
@@ -3639,7 +3648,30 @@ function setupEvents() {
     recomputeAutoMarks(); playSound('click'); vibrate(10);
   };
   document.getElementById("hintBtn").onclick = showHint;
-  document.getElementById("restartBtn").onclick = () => { playSound('click'); vibrate(10); restartLevel(); };
+  document.getElementById("restartBtn").onclick = () => {
+    playSound('click'); vibrate(10);
+    const hasProgress = board.flat().some(v => v === 1 || v === 2);
+    if (hasProgress && !gameWon)
+      document.getElementById("restartConfirmOverlay").style.display = "flex";
+    else restartLevel();
+  };
+  document.getElementById("restartNoBtn").onclick = () => {
+    document.getElementById("restartConfirmOverlay").style.display = "none";
+    playSound('click'); vibrate(8);
+  };
+  document.getElementById("restartYesBtn").onclick = () => {
+    document.getElementById("restartConfirmOverlay").style.display = "none";
+    playSound('click'); vibrate(10); restartLevel();
+  };
+  // 電腦版鍵盤快捷鍵：U 復原、H 提示、R 重來
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (document.body.classList.contains("home-mode")) return;
+    const k = e.key.toLowerCase();
+    if (k === "u") document.getElementById("undoBtn").click();
+    else if (k === "h") document.getElementById("hintBtn").click();
+    else if (k === "r") document.getElementById("restartBtn").click();
+  });
   document.getElementById("homeEasyBtn").onclick = () => { playSound('click'); vibrate(10); enterSize("easy"); };
   document.getElementById("homeHardBtn").onclick = () => { playSound('click'); vibrate(10); enterSize("hard"); };
   const siroImg = document.getElementById("siroImg");
@@ -4024,8 +4056,14 @@ function setupEvents() {
   const hideOverlay = id => { document.getElementById(id).style.display = "none"; };
   function handleBack() {
     if (isShown("exitOverlay")) { hideOverlay("exitOverlay"); return; }      // 關閉確認視窗
+    if (isShown("restartConfirmOverlay")) { hideOverlay("restartConfirmOverlay"); return; }
     if (isShown("dailyDoneOverlay")) { hideOverlay("dailyDoneOverlay"); return; }
     if (isShown("tutorialOverlay")) { hideOverlay("tutorialOverlay"); return; }
+    if (isShown("batchHelpOverlay")) { hideOverlay("batchHelpOverlay"); return; }
+    if (isShown("quickResultOverlay")) { hideOverlay("quickResultOverlay"); return; }
+    if (isShown("streakOverlay")) { document.getElementById("streakContinue").click(); return; }
+    if (isShown("profileOverlay")) { hideOverlay("profileOverlay"); return; }
+    if (isShown("dressOverlay")) { hideOverlay("dressOverlay"); return; }
     if (isShown("settingsOverlay")) { hideOverlay("settingsOverlay"); return; }
     if (isShown("statsOverlay")) { hideOverlay("statsOverlay"); return; }
     if (isShown("testOverlay")) { hideOverlay("testOverlay"); return; }
