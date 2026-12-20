@@ -3457,72 +3457,19 @@ function setupEvents() {
     list.innerHTML = "";
     const head1 = document.createElement("div");
     head1.style.cssText = "margin-top:12px;font-weight:900;color:#e65100;text-align:center";
-    head1.textContent = "🔢 專門試玩題";
+    head1.textContent = "📅 每日挑戰（測試重複挑戰）";
     list.appendChild(head1);
-    const qb = document.createElement("button");
-    qb.className = "test-puzzle-btn";
-    qb.innerHTML = `⚡ 快速模式（60 秒）<small>4×4／5×5／6×6 穿插，看能完成幾題</small>`;
-    qb.onclick = () => { playSound('click'); vibrate(10); startQuickMode(true); };
-    list.appendChild(qb);
-    const parts = SPECIAL_PUZZLES["3"].split("|");
-    const tp = { digit: "3", n: 10, regions: parts[0],
-      solution: parts[1].split("").map(Number), maskId: Number(parts[2]) };
-    const b = document.createElement("button");
-    b.className = "test-puzzle-btn";
-    b.innerHTML = `10×10 · 數字 3（第 15 關極難）<small>專門試玩 · 唯一解已驗證</small>`;
-    b.onclick = () => { playSound('click'); vibrate(10); enterTestPuzzle(tp); };
-    list.appendChild(b);
-    const big = document.createElement("button");
-    big.className = "test-puzzle-btn";
-    big.innerHTML = `🗺️ 15×15 超大盤面<small>慢慢解 · 每區跨度≤8 · 唯一解已驗證 · 雙指縮放／✋移動</small>`;
-    big.onclick = () => { playSound('click'); vibrate(10);
-      enterTestPuzzle({ n: 15, label: "15×15 超大盤面",
-        regions: "22221111110000022221111111100022222111111000022231114440000022333144444000022233333545556022333555555566033333a5555c5667833aaaaac5cc777833aaddccccb79988aaaadccccbb998888aadccccbbbb88888adddccceeb88888ddddcccebb88dddddeeeeeebb",
-        solution: [..."a41368ce0d2b957"].map(ch => parseInt(ch, 16)) }); };
-    list.appendChild(big);
     { const b = document.createElement("button");
       b.className = "test-puzzle-btn";
-      b.innerHTML = `🐱🐱 雙倍 8×8 · 1<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
+      const today = taipeiDateKey();
+      const dp = dailyPuzzleForDate(today);
+      const dn = dp.regions.length;
+      b.innerHTML = `🔁 今日每日挑戰 ${today.slice(5).replace("-", "/")}（${dn}×${dn}）<small>測試模式重複挑戰 · 不計連勝與戰績 · 可一直重玩</small>`;
       b.onclick = () => { playSound('click'); vibrate(10);
-        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 1", catsPer: 2,
-          regions: "7776666477744444777400044444454444444555333355553333311122222222", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
+        const regStr = dp.regions.flat().map(v => v.toString(16)).join("");
+        const solCols = dp.solution.map(([, c]) => c);
+        enterTestPuzzle({ n: dn, label: "今日每日挑戰（測試重複）", regions: regStr, solution: solCols }); };
       list.appendChild(b); }
-    { const b = document.createElement("button");
-      b.className = "test-puzzle-btn";
-      b.innerHTML = `🐱🐱 雙倍 8×8 · 2<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
-      b.onclick = () => { playSound('click'); vibrate(10);
-        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 2", catsPer: 2,
-          regions: "7777444477770004777700043337004477776555766661117666611172222111", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
-      list.appendChild(b); }
-    { const b = document.createElement("button");
-      b.className = "test-puzzle-btn";
-      b.innerHTML = `🐱🐱 雙倍 8×8 · 3<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
-      b.onclick = () => { playSound('click'); vibrate(10);
-        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 3", catsPer: 2,
-          regions: "3335555533335555223200022222222222222444777722667777266671111666", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
-      list.appendChild(b); }
-    { const b = document.createElement("button");
-      b.className = "test-puzzle-btn";
-      b.innerHTML = `🐱🐱 雙倍 8×8 · 4<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
-      b.onclick = () => { playSound('click'); vibrate(10);
-        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 4", catsPer: 2,
-          regions: "4422222244422222444255526662500022222000233311007771111177777711", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
-      list.appendChild(b); }
-    { const b = document.createElement("button");
-      b.className = "test-puzzle-btn";
-      b.innerHTML = `🐱🐱 雙倍 8×8 · 5<small>每色/列/欄 2 隻 · 不能相鄰 · 大區域+小區域 · 唯一解</small>`;
-      b.onclick = () => { playSound('click'); vibrate(10);
-        enterTestPuzzle({ n: 8, label: "雙倍 8×8 · 5", catsPer: 2,
-          regions: "1110000011104400113044443335444522555555266622222222222227772222", solutionPairs: [[0, 4], [0, 6], [1, 0], [1, 2], [2, 4], [2, 6], [3, 0], [3, 2], [4, 5], [4, 7], [5, 1], [5, 3], [6, 5], [6, 7], [7, 1], [7, 3]] }); };
-      list.appendChild(b); }
-    const big2 = document.createElement("button");
-    big2.className = "test-puzzle-btn";
-    big2.innerHTML = `🗺️ 15×15 超大盤面 2<small>慢慢解 · 每區跨度≤8 · 唯一解已驗證 · 雙指縮放／✋移動</small>`;
-    big2.onclick = () => { playSound('click'); vibrate(10);
-      enterTestPuzzle({ n: 15, label: "15×15 超大盤面 2",
-        regions: "2000033333444442022333313444442222331111144442233333155444442223311155554442223331155544552263311111555552266317711111558666617777771558666667777779558aa66a77777799588aa6aaa7b79999ccaaaaaabbbbb99cccaaaaddddddd9cccccccddeeeedd",
-        solution: [..."4836ea270c591db"].map(ch => parseInt(ch, 16)) }); };
-    list.appendChild(big2);
     { const b = document.createElement("button");
       b.className = "test-puzzle-btn";
       b.innerHTML = `📅 12/20 每日挑戰（15×15）<small>測試預覽 · 不計連勝</small>`;
