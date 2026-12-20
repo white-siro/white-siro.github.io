@@ -2906,6 +2906,25 @@ function checkWin() {
   playSound('win'); vibrate([30,40,30,40,60]);
   return true;
 }
+function computeForcedCells() {
+  const forced = new Set();
+  if (gameWon || board.length !== N) return forced;
+  const placedCount = cells => cells.filter(([r,c]) => board[r][c] === 1).length;
+  const checkGroup = cells => {
+    const cand = cells.filter(([r,c]) => board[r][c] === 0);
+    if (cand.length > 0 && cand.length === catsPer - placedCount(cells))
+      cand.forEach(([r,c]) => forced.add(r + "," + c));
+  };
+  for (let r = 0; r < N; r++) checkGroup([...Array(N).keys()].map(c => [r,c]));
+  for (let c = 0; c < N; c++) checkGroup([...Array(N).keys()].map(r => [r,c]));
+  for (let g = 0; g < N; g++) {
+    const cells = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++)
+      if (getRegion(r,c) === g) cells.push([r,c]);
+    checkGroup(cells);
+  }
+  return forced;
+}
 function render() {
   saveGame();
   const puzzleKey = N + ":" + regions.flat().join("") + ":" + solution.flat().join("");
@@ -2923,23 +2942,7 @@ function render() {
   boardEl.style.gridTemplateColumns = `repeat(${N}, ${cellSize}px)`;
   boardEl.style.width = "fit-content";
   // 某一列/欄/顏色區域只剩一格可放時，那格發光提示
-  const forcedCells = new Set();
-  if (!gameWon && board.length === N) {
-    const placedCount = (cells) => cells.filter(([r,c]) => board[r][c] === 1).length;
-    const checkGroup = cells => {
-      const cand = cells.filter(([r,c]) => board[r][c] === 0);
-      if (cand.length > 0 && cand.length === catsPer - placedCount(cells))
-        cand.forEach(([r,c]) => forcedCells.add(r + "," + c));
-    };
-    for (let r = 0; r < N; r++) checkGroup([...Array(N).keys()].map(c => [r,c]));
-    for (let c = 0; c < N; c++) checkGroup([...Array(N).keys()].map(r => [r,c]));
-    for (let g = 0; g < N; g++) {
-      const cells = [];
-      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++)
-        if (getRegion(r,c) === g) cells.push([r,c]);
-      checkGroup(cells);
-    }
-  }
+  const forcedCells = computeForcedCells();
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     const cell = document.createElement("div");
     cell.className = "cell";
@@ -3205,7 +3208,11 @@ function setupEvents() {
     endPointer();
     if (wasDrag) return;
     const now = Date.now();
-    if (lastTapCell && lastTapCell.r === cell.r && lastTapCell.c === cell.c && now - lastTapTime < 350) {
+    if (board[cell.r][cell.c] === 0 && computeForcedCells().has(cell.r + "," + cell.c)) {
+      // 黃光格（只剩最後一格/雙倍最後兩格）：單擊直接放貓，不用雙擊；滑動不觸發
+      placeCat(cell.r, cell.c);
+      lastTapCell = null;
+    } else if (lastTapCell && lastTapCell.r === cell.r && lastTapCell.c === cell.c && now - lastTapTime < 350) {
       placeCat(cell.r, cell.c);
       lastTapCell = null;
     } else {
