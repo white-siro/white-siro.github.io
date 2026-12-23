@@ -4771,13 +4771,15 @@ function showHint() {
         arr.flatMap((v, i) => combos(arr.slice(i + 1), k - 1).map(rest => [v, ...rest]));
       for (const isRow of [true, false]) {
         const regs = [...Array(N).keys()].filter(g => !usedReg.has(g) && (byReg[g] || []).length);
-        for (const k of [2, 3]) {
+        for (const k of [2, 3, 4, 5]) {
           for (const combo of combos(regs, k)) {
             const lines = new Set();
             for (const g of combo) for (const [r, c] of byReg[g]) lines.add(isRow ? r : c);
             if (lines.size !== k) continue;
+            const sourceSet = new Set(combo.flatMap(g => byReg[g]).map(([r, c]) => r + "," + c));
             const targets = cand.filter(([r, c]) =>
-              lines.has(isRow ? r : c) && !combo.includes(getRegion(r, c)));
+              lines.has(isRow ? r : c) && !combo.includes(getRegion(r, c)) &&
+              !sourceSet.has(r + "," + c));
             if (!targets.length) continue;
             const source = combo.flatMap(g => byReg[g]);
             const lineList = [...lines].sort((a, b) => a - b).map(x => x + 1).join("、");
@@ -4805,12 +4807,71 @@ function showHint() {
           explain: `假設紫框這格放貓，它會排除同列、欄、區域與相鄰的格子，結果${bad}就沒有任何格子能放貓了——矛盾，所以這格不能放貓，可以打叉`,
           answer: [] };
       }
+      // L3b 列/欄子集：k 列的候選只落在 k 個區域
+      for (const isRow of [true, false]) {
+        const lineIdx = [...Array(N).keys()].filter(i =>
+          !(isRow ? usedRow : usedCol).has(i) && ((isRow ? byRow : byCol)[i] || []).length);
+        for (const k of [2, 3, 4, 5]) {
+          for (const combo of combos(lineIdx, k)) {
+            const regs2 = new Set();
+            for (const i of combo) for (const [r, c] of (isRow ? byRow : byCol)[i]) regs2.add(getRegion(r, c));
+            if (regs2.size !== k) continue;
+            const source = combo.flatMap(i => (isRow ? byRow : byCol)[i]);
+            const sourceSet = new Set(source.map(([r, c]) => r + "," + c));
+            const targets = cand.filter(([r, c]) =>
+              regs2.has(getRegion(r, c)) && !sourceSet.has(r + "," + c));
+            if (!targets.length) continue;
+            const lineList = combo.map(x => x + 1).join("、");
+            return {
+              tech: "子集鎖定", look: `先看紫框這 ${k} ${isRow ? "列" : "欄"}`,
+              source, targets,
+              explain: `第 ${lineList} ${isRow ? "列" : "欄"}的候選格只落在 ${k} 個顏色區域——這 ${k} 隻貓要占滿這 ${k} 個區域，所以這些區域在其他${isRow ? "列" : "欄"}的格子（橘框）都可以打叉`,
+              answer: source.filter(([r, c]) => isSolutionCell(r, c)) };
+          }
+        }
+      }
+      // L4b 深層試放：假設放貓後連鎖唯一候選導致矛盾
+      const propagateDead = (sr, sc) => {
+        let nodes = 0;
+        const search = placed => {
+          if (++nodes > 3000) return true; // 超限視為有解，不做斷言
+          const uR = new Set(placed.map(([r]) => r)), uC = new Set(placed.map(([, c]) => c));
+          const uG = new Set(placed.map(([r, c]) => getRegion(r, c)));
+          if (uR.size === N) return true;
+          const excl = (r, c) => placed.some(([cr, cc]) =>
+            cr === r || cc === c || getRegion(cr, cc) === getRegion(r, c) ||
+            (Math.abs(cr - r) <= 1 && Math.abs(cc - c) <= 1));
+          const cs = cand.filter(([r, c]) => !excl(r, c));
+          const groups2 = [];
+          for (let r = 0; r < N; r++) if (!uR.has(r)) groups2.push(cs.filter(([rj]) => rj === r));
+          for (let c = 0; c < N; c++) if (!uC.has(c)) groups2.push(cs.filter(([, cj]) => cj === c));
+          for (let g = 0; g < N; g++) if (!uG.has(g)) groups2.push(cs.filter(([rj, cj]) => getRegion(rj, cj) === g));
+          if (groups2.some(g2 => g2.length === 0)) return false;
+          groups2.sort((a, b) => a.length - b.length);
+          return groups2[0].some(cell => search([...placed, cell]));
+        };
+        return !search([...cats, [sr, sc]]);
+      };
+      for (const [r, c] of cand) {
+        if (propagateDead(r, c)) return {
+          tech: "試放矛盾", look: "先看紫框這格，假設把貓放下去",
+          source: [[r, c]], targets: [[r, c]],
+          explain: "假設紫框這格放貓，排除同列、欄、區域與相鄰後，會連鎖逼出其他貓的位置，最後某列、欄或區域沒有任何格子能放貓——矛盾，所以這格不能放貓，可以打叉",
+          answer: [] };
+      }
       return null;
     };
     const step = findStep();
     if (!step) {
       hintCells = []; hintCells2 = [];
+      const deadGroup = (() => {
+        for (let r = 0; r < N; r++) if (!usedRow.has(r) && !(byRow[r] || []).length) return `第 ${r+1} 列`;
+        for (let c = 0; c < N; c++) if (!usedCol.has(c) && !(byCol[c] || []).length) return `第 ${c+1} 欄`;
+        for (let g = 0; g < N; g++) if (!usedReg.has(g) && !(byReg[g] || []).length) return "某個顏色區域";
+        return null;
+      })();
       status.textContent = cats.length >= N ? "已經放滿了" :
+        deadGroup ? `⚠️ 盤面已無解：${deadGroup}沒有任何格子能放貓，有叉叉打錯了，用復原退回去檢查` :
         "目前沒有一步能確定的推理，先檢查叉叉有沒有打錯，或用「？」標記不確定的格子";
       render(); playSound('click'); vibrate(12); return;
     }
@@ -5638,7 +5699,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2026.12.23-51";
+const APP_VERSION = "2026.12.23-52";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 function checkForUpdate() {
   if (!/^https?:$/.test(location.protocol)) return;
