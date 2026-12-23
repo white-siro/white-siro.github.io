@@ -1,6 +1,6 @@
 // SIRO DOKU service worker：離線快取，新版上線後自動更新
 const CACHE = "siro-doku-v3";
-const FRAME_CACHE = "siro-frames-v1";
+const FRAME_CACHE = "siro-frames-v2";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
