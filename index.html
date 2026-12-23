@@ -825,8 +825,8 @@
       <div class="setting-row"><span>💥 消除動畫</span><button class="toggle" data-setting="elimAnim">ON</button></div>
       <div class="setting-row"><span>🧘 禪模式（隱藏計時分數）</span><button class="toggle" data-setting="zen">OFF</button></div>
       <div class="setting-row"><span>❤️ 生命模式（3 次失誤重來）</span><button class="toggle" data-setting="lives">ON</button></div>
-      <div class="setting-row"><span>🧪 測試模式（首頁測試按鈕）</span><button class="toggle" data-setting="testMode">OFF</button></div>
-      <div class="setting-row"><span>版本</span><span id="appVersion">v2026.12.23</span></div>
+      <div class="setting-row" id="testModeRow"><span>🧪 測試模式（首頁測試按鈕）</span><button class="toggle" data-setting="testMode">OFF</button></div>
+      <div class="setting-row"><span>版本</span><span id="appVersion"></span></div>
       <button id="settingsClose">完成</button>
     </div>
   </div>
@@ -5065,6 +5065,50 @@ document.addEventListener("visibilitychange", () => {
   else if (settings.music) startBgm();
 });
 window.addEventListener("resize", render);
+// ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
+// 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
+const APP_VERSION = "2026.12.23-3";
+document.getElementById("appVersion").textContent = "v" + APP_VERSION;
+function checkForUpdate() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  fetch("version.txt?cb=" + Date.now(), { cache: "no-store" })
+    .then(r => r.ok ? r.text() : null)
+    .then(v => {
+      if (!v || v.trim() === APP_VERSION) return;
+      const bar = document.createElement("div");
+      bar.id = "updateBar";
+      bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:999;" +
+        "background:#5772aa;color:#fff;padding:10px 14px;border-radius:999px;font-size:14px;" +
+        "box-shadow:0 4px 16px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center";
+      bar.innerHTML = "<span>✨ 有新版本</span>";
+      const btn = document.createElement("button");
+      btn.textContent = "立即更新";
+      btn.style.cssText = "background:#fff;color:#5772aa;border:0;border-radius:999px;padding:4px 12px;font-weight:700";
+      btn.onclick = () => location.reload();
+      const x = document.createElement("button");
+      x.textContent = "✕";
+      x.style.cssText = "background:none;color:#fff;border:0;font-size:14px";
+      x.onclick = () => bar.remove();
+      bar.appendChild(btn); bar.appendChild(x);
+      document.body.appendChild(bar);
+    })
+    .catch(() => {});
+}
+setTimeout(checkForUpdate, 2500);
+let errorToastShown = false;
+function reportGameError(msg) {
+  try {
+    localStorage.setItem("siro-last-error", JSON.stringify(
+      { at: new Date().toISOString(), version: APP_VERSION, message: String(msg).slice(0, 300) }));
+  } catch (e) {}
+  if (!errorToastShown) {
+    errorToastShown = true;
+    try { showAchToast("⚠️ 遊戲遇到一點問題，紀錄已保存；若畫面異常請重新整理"); } catch (e) {}
+  }
+}
+window.addEventListener("error", e => reportGameError(e.message || "unknown error"));
+window.addEventListener("unhandledrejection", e =>
+  reportGameError((e.reason && e.reason.message) || e.reason || "unhandled rejection"));
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
