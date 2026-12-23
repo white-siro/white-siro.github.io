@@ -3429,7 +3429,11 @@ function lightDragRender() {
   const forced = computeForcedCells();
   for (let i = 0; i < cells.length; i++) {
     const r = Math.floor(i / N), c = i % N;
-    cells[i].classList.toggle("forced-glow", forced.has(r + "," + c));
+    const on = forced.has(r + "," + c);
+    if (cells[i].classList.contains("forced-glow") !== on) {
+      cells[i].classList.toggle("forced-glow", on);
+      if (typeof cellSigCache !== "undefined") cellSigCache[i] = null; // 直接改 DOM 要讓增量快取失效
+    }
   }
   const elimSet = eliminatedSet(board);
   for (const key of dragVisited) {
@@ -3441,11 +3445,15 @@ function lightDragRender() {
       const x = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       x.setAttribute("viewBox", "0 0 100 100"); x.setAttribute("class", "x-mark");
       x.innerHTML = '<line x1="24" y1="24" x2="76" y2="76"/><line x1="76" y1="24" x2="24" y2="76"/>';
-      el.appendChild(x); el.classList.add("has-mark", "faded-x");
+      el.appendChild(x); el.classList.add("has-mark", "faded-x", "just-x"); // 滑動當下就播打叉動畫
     } else if (st === 0 && hasX) {
-      hasX.remove(); el.classList.remove("has-mark", "faded-x", "faded-auto");
+      hasX.remove(); el.classList.remove("has-mark", "faded-x", "faded-auto", "just-x");
     }
     el.classList.toggle("eliminated", st === 2 && elimSet.has(r + "," + c));
+    // 同步增量渲染快取：簽章失效＋已渲染狀態更新，
+    // 之後重來/點按的 render() 才會正確重畫、不重播動畫
+    if (typeof cellSigCache !== "undefined") cellSigCache[r * N + c] = null;
+    if (lastRenderedBoard && lastRenderedBoard[r]) lastRenderedBoard[r][c] = st;
   }
 }
 function dragToggleCell(r, c) {
@@ -4246,6 +4254,9 @@ function render() {
     boardEl.innerHTML = "";
     for (let i = 0; i < N * N; i++) boardEl.appendChild(document.createElement("div"));
   }
+  // 進場/重來波浪：強制全部格子重建，否則滑動後未經 render 的格子
+  // 簽章還停在上次進場值，會被誤判沒變而少了波浪動畫
+  if (boardEnter) cellSigCache.fill(null);
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     const i = r * N + c, key = r + "," + c, state = board[r][c];
     const prevState = prevBoard && prevBoard[r] ? prevBoard[r][c] : undefined;
@@ -4894,19 +4905,29 @@ function setupEvents() {
   let exitingGame = false;
   const isShown = id => document.getElementById(id).style.display === "flex";
   const hideOverlay = id => { document.getElementById(id).style.display = "none"; };
+  // 畫面堆疊（P0-4）：由上而下的彈窗優先序，返回鍵只關最上層。
+  // 新增彈窗時在這裡加一列即可，不用再改 handleBack 的判斷鏈。
+  const SCREEN_STACK = [
+    { id: "exitOverlay" },            // 關閉確認
+    { id: "restartConfirmOverlay" },  // 重來確認（返回=取消）
+    { id: "dailyDoneOverlay" },
+    { id: "tutorialOverlay" },
+    { id: "batchHelpOverlay" },
+    { id: "quickResultOverlay" },
+    { id: "streakOverlay", close: () => document.getElementById("streakContinue").click() }, // 返回=繼續
+    { id: "profileOverlay" },
+    { id: "dressOverlay" },
+    { id: "settingsOverlay" },
+    { id: "statsOverlay" },
+    { id: "testOverlay" },
+  ];
+  function currentScreenStack() {
+    return SCREEN_STACK.filter(scr => isShown(scr.id)).map(scr => scr.id);
+  }
   function handleBack() {
-    if (isShown("exitOverlay")) { hideOverlay("exitOverlay"); return; }      // 關閉確認視窗
-    if (isShown("restartConfirmOverlay")) { hideOverlay("restartConfirmOverlay"); return; }
-    if (isShown("dailyDoneOverlay")) { hideOverlay("dailyDoneOverlay"); return; }
-    if (isShown("tutorialOverlay")) { hideOverlay("tutorialOverlay"); return; }
-    if (isShown("batchHelpOverlay")) { hideOverlay("batchHelpOverlay"); return; }
-    if (isShown("quickResultOverlay")) { hideOverlay("quickResultOverlay"); return; }
-    if (isShown("streakOverlay")) { document.getElementById("streakContinue").click(); return; }
-    if (isShown("profileOverlay")) { hideOverlay("profileOverlay"); return; }
-    if (isShown("dressOverlay")) { hideOverlay("dressOverlay"); return; }
-    if (isShown("settingsOverlay")) { hideOverlay("settingsOverlay"); return; }
-    if (isShown("statsOverlay")) { hideOverlay("statsOverlay"); return; }
-    if (isShown("testOverlay")) { hideOverlay("testOverlay"); return; }
+    for (const scr of SCREEN_STACK) {
+      if (isShown(scr.id)) { (scr.close || (() => hideOverlay(scr.id)))(); return; }
+    }
     if (isShown("winOverlay")) {                                       // 過關視窗→首頁（測試→測試頁）
       if (playMode === "test") { exitTest(); goHome(); document.getElementById("testOverlay").style.display = "flex"; }
       else goHome();
