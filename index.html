@@ -805,6 +805,11 @@ input, textarea { -webkit-user-select:text; user-select:text; }
 
 .version-footer{text-align:center;font-size:11px;color:#b8a89a;margin-top:2px;letter-spacing:.5px}
 
+  /* 按鈕按下動畫：縮小＋陰影收起，放開彈回 */
+  button { transition: transform .12s ease, box-shadow .12s ease, filter .12s ease; -webkit-tap-highlight-color: transparent; }
+  button:active { transform: scale(.95); filter: brightness(.97); }
+  .mode-btn:active, .continue-btn:active, .daily-btn:active { transform: scale(.97); }
+
 </style>
 </head>
 <body>
@@ -1767,6 +1772,8 @@ function stopTimer() {
 }
 function vibrate(p = 10) { if (!settings.vibration) return; try { if (navigator.vibrate) navigator.vibrate(p); } catch(e){} }
 
+let advancedOnWin = false;
+
 let audioCtx = null;
 function getAudioCtx() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -2651,7 +2658,7 @@ function readSavedGame(size = null) {
     return data;
   } catch (e) { return null; }
 }
-function startPuzzle(puz, restored = null) {
+function startPuzzle(puz, restored = null) { advancedOnWin = false;
   try { panMode = false; batchMode = false; } catch (e) {}
   const _pb = document.getElementById("panModeBtn");
   if (_pb) { _pb.classList.remove("on"); _pb.textContent = "✋ 移動"; }
@@ -3336,6 +3343,13 @@ function updateContinueBtn() {
   };
   btn.innerHTML = `<b>▶ ${has ? "繼續遊玩" : "開始遊玩"}</b><span>${labels[mode]}</span>`;
 }
+function updateHomeModeLabels() {
+  const e = document.querySelector("#homeEasyBtn span"), h = document.querySelector("#homeHardBtn span"), d = document.querySelector("#homeDoubleBtn span");
+  const es = g => { const lv = levels[g] || 1; const saveG = modeGroup; modeGroup = g; const sz = groupSize(lv); modeGroup = saveG; return `第 ${lv} 關 · ${sz}×${sz}`; };
+  if (e) e.innerHTML = es("easy") + "<br>難度 4~6";
+  if (h) h.innerHTML = es("hard") + "<br>難度 8~10";
+  if (d) { const lv = readDoubleLevelV2(), sz = doubleSizeForLevel(lv); d.innerHTML = `第 ${lv} 關 · ${sz}×${sz} · 每色兩隻`; }
+}
 function enterContinue() {
   const mode = continueTarget();
   if (mode === "easy" || mode === "hard") enterSize(mode);
@@ -3404,7 +3418,7 @@ function goHome() {
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
   document.getElementById("winOverlay").style.display = "none";
   document.body.classList.add("home-mode");
-  updateDailyUI();
+  updateDailyUI(); updateContinueBtn(); updateHomeModeLabels();
   if (congratsPending && lastWinInfo) {
     congratsPending = false;
     setTimeout(() => { showSiroBubble(congratsText(lastWinInfo), 4200, -50); vibrate([20, 40, 20]); }, 250);
@@ -3427,12 +3441,12 @@ function showGame() {
 function enterSize(g) {
   document.getElementById("homeTutorialBtn").style.display = g === "easy" ? "" : "none";
   rememberLastPlay(g, g);
-  showGame();
-  if (playMode === "daily") { exitDaily(g); return; }
-  if (gameWon && g === modeGroup && playMode === "normal") { loadLevel(true); return; }
-  if (g === modeGroup && playMode === "normal" && regions.length && !gameWon) { checkWin(); return; }
+  if (playMode === "daily") { showGame(); exitDaily(g); return; }
+  if (gameWon && g === modeGroup && playMode === "normal") { showGame(); loadLevel(!advancedOnWin); return; }
+  if (g === modeGroup && playMode === "normal" && regions.length && !gameWon) { showGame(); checkWin(); return; }
   saveGame();
-  playMode = "normal"; catsPer = 1;
+  playMode = "normal"; catsPer = 1; gameWon = false;
+  showGame();
   loadSizeSave(g);
 }
 function enterDailyFromHome() {
@@ -4419,6 +4433,8 @@ function checkWin() {
   }
   gameWon = true;
   clearSavedGame();
+  if (playMode === "double") { doubleLevel++; writeDoubleLevelV2(doubleLevel); } // 通關即進下一關，回首頁不卡關
+  if (playMode === "normal" && !quickMode) { levels[modeGroup] = (levels[modeGroup] || 1) + 1; saveLevels(); advancedOnWin = true; }
   if (quickMode) {
     quickMode.count++;
     quickMode.records.push({ n: N, sec: (Date.now() - quickMode.puzzleStart) / 1000, mistakes });
@@ -5176,6 +5192,45 @@ function showHint() {
           }
         }
       }
+      // L3.5 列/欄滿封鎖：放下去該列（欄）名額滿了，某顏色區域只剩紫框位置、湊不滿
+      {
+        const maxPlace2 = cells => {
+          if (cells.length > 14) return cells.length;
+          let best = 0;
+          for (let mask = 0; mask < (1 << cells.length); mask++) {
+            const pick = cells.filter((_, i) => mask & (1 << i));
+            if (pick.length <= best) continue;
+            if (pick.every(([r1, c1], i) => pick.slice(i + 1).every(([r2, c2]) =>
+              Math.abs(r1 - r2) > 1 || Math.abs(c1 - c2) > 1))) best = pick.length;
+          }
+          return best;
+        };
+        for (const [r, c] of cand) {
+          for (const isRow of [true, false]) {
+            const lineNeed = isRow ? needR(r) : needC(c);
+            if (lineNeed !== 1) continue; // 放下去剛好滿
+            const lineIdx = isRow ? r : c;
+            for (let g = 0; g < N; g++) {
+              const gNeed = needG(g) - (getRegion(r, c) === g ? 1 : 0);
+              if (gNeed <= 0) continue;
+              const before = cand.filter(([rj, cj]) => getRegion(rj, cj) === g && !(rj === r && cj === c));
+              const after = before.filter(([rj, cj]) =>
+                (isRow ? rj !== r : cj !== c) && !(Math.abs(rj - r) <= 1 && Math.abs(cj - c) <= 1));
+              if (maxPlace2(before) >= gNeed && maxPlace2(after) < gNeed) {
+                const placedInLine = isRow ? (2 - needR(r)) : (2 - needC(c));
+                return {
+                  tech: isRow ? "列滿封鎖" : "欄滿封鎖",
+                  look: `先看橘框這格，再看第 ${lineIdx + 1} ${isRow ? "列" : "欄"}`,
+                  source: [[r, c]], targets: [[r, c]],
+                  adjacent: neighborsOf(r, c), badCells: after,
+                  lines: [{ isRow, index: lineIdx }],
+                  explain: `第 ${lineIdx + 1} ${isRow ? "列" : "欄"}已經有 ${placedInLine} 隻貓，只剩 1 個名額。假設橘框這格放貓，第 ${lineIdx + 1} ${isRow ? "列" : "欄"}就滿了、其他格都不能再放——紫框這個顏色區域還需要 ${gNeed} 隻貓，卻只剩下紫框這 ${after.length} 格能放，而且互相卡住、最多只能放 ${maxPlace2(after)} 隻，湊不滿。所以橘框這格不能放貓，可以打叉`,
+                  answer: [] };
+              }
+            }
+          }
+        }
+      }
       // L4 試放矛盾（排最後）：放下去某組名額湊不滿
       for (const [r, c] of cand) {
         const rest = cand.filter(([rj, cj]) => !(rj === r && cj === c) &&
@@ -5724,10 +5779,8 @@ document.querySelectorAll(".logo, .home-logo-svg").forEach(el => {
 document.getElementById("nextBtn").onclick = () => { playSound('click'); vibrate(15);
   if (playMode === "test") { exitTest(); goHome(); document.getElementById("testOverlay").style.display = "flex"; return; }
   if (playMode === "weekly") { goHome(); return; }
-  if (playMode === "double") { doubleLevel++;
-    writeDoubleLevelV2(doubleLevel);
-    enterDouble(); return; }
-  loadLevel(true); };
+  if (playMode === "double") { enterDouble(); return; }
+  loadLevel(!advancedOnWin); };
 }
 // 設定、測試區、批次工具、縮放、個人頁
 function setupPanelEvents() {
@@ -6139,7 +6192,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2026.12.25-23";
+const APP_VERSION = "2026.12.25-26";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
