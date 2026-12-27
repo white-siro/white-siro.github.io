@@ -1252,7 +1252,12 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     if (!Array.isArray(out.xmasBonus)) out.xmasBonus = [];
     if (!Array.isArray(out.nyBonus)) out.nyBonus = [];
     if (!Array.isArray(out.history)) { warnings.push("profile.history 異常，已清空"); out.history = []; }
+    out.history = out.history.filter(function (h) { return isObj(h) && typeof h.date === "string"; });
     if (out.history.length > 200) out.history = out.history.slice(-200);
+    if (!Number.isFinite(out.fastestMs) || out.fastestMs <= 0) out.fastestMs = null;
+    ["skillStats", "modeWins", "doubleStats", "weekly", "missions"].forEach(function (k) {
+      if (out[k] !== undefined && out[k] !== null && !isObj(out[k])) out[k] = undefined;
+    });
     if (!isObj(out.sizeStats)) out.sizeStats = {};
     if (typeof out.skin !== "string") out.skin = "siro";
     if (typeof out.outfit !== "string") out.outfit = "none";
@@ -1431,7 +1436,11 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     if (parsed.version === 2) {
       var errors = validateV2(parsed.data);
       if (errors.length) return { ok: false, reason: "invalid", detail: errors.join("; ") };
-      return { ok: true, save: parsed.data, warnings: [] };
+      // v2 備份也逐欄消毒：損壞的 profile/daily 不可原樣寫回讓遊戲崩潰
+      var warnings2 = [];
+      parsed.data.profile = sanitizeProfile(parsed.data.profile, warnings2);
+      parsed.data.daily = sanitizeDaily(parsed.data.daily, warnings2);
+      return { ok: true, save: parsed.data, warnings: warnings2 };
     }
     if (parsed.version === 1 && isObj(parsed.data)) {
       var data = parsed.data;
@@ -2681,10 +2690,12 @@ function startPuzzle(puz, restored = null) { advancedOnWin = false; moveLog = []
   board = restored ? restored.board.map(row => [...row]) : Array.from({length:N}, () => Array(N).fill(0));
   if (!restored && puz.preplace) puz.preplace.forEach(([r,c]) => { board[r][c] = 1; });
   history = []; showAnswer = false;
-  score = restored ? (restored.score || 0) : 0;
-  combo = restored ? (restored.combo || 0) : 0;
-  mistakes = restored ? (restored.mistakes || 0) : 0;
-  maxCombo = restored ? (restored.maxCombo || 0) : 0;
+  // 恢復存檔數值正規化（一般/每日/每週共用）：損壞欄位不可變 NaN 或負數
+  const restoredNum = v => (Number.isFinite(v) && v >= 0) ? v : 0;
+  score = restored ? restoredNum(restored.score) : 0;
+  combo = restored ? restoredNum(restored.combo) : 0;
+  mistakes = restored ? restoredNum(restored.mistakes) : 0;
+  maxCombo = restored ? restoredNum(restored.maxCombo) : 0;
   boardEnter = !restored;
   updateScoreDisplay();
   document.getElementById("loading").style.display = "none";
@@ -2708,7 +2719,8 @@ function startPuzzle(puz, restored = null) { advancedOnWin = false; moveLog = []
   document.getElementById("winHomeBtn").style.gridColumn = playMode === "test" ? "1 / -1" : "";
   updateDailyUI();
   startTimer();
-  if (restored && restored.elapsedMs) startTime = Date.now() - restored.elapsedMs;
+  if (restored && Number.isFinite(restored.elapsedMs) && restored.elapsedMs > 0)
+    startTime = Date.now() - restored.elapsedMs;
   render();
   updateProgress();
   document.getElementById("status").textContent = restored
@@ -2739,8 +2751,8 @@ function loadSizeSave(g) {
   if (saved) {
     if (saved.levels) for (const k of ["easy","hard"])
       if (Number.isInteger(saved.levels[k])) levels[k] = Math.max(levels[k] || 1, saved.levels[k]);
-    if (saved.group === modeGroup)
-      levels[modeGroup] = Math.max(levels[modeGroup] || 1, saved.currentLevel || 1);
+    if (saved.group === modeGroup && Number.isInteger(saved.currentLevel) && saved.currentLevel >= 1)
+      levels[modeGroup] = Math.max(levels[modeGroup] || 1, saved.currentLevel);
     syncLevel(); modeSize = groupSize(currentLevel);
   }
   syncLevel();
@@ -2808,7 +2820,17 @@ function computeStreak(records, todayKey) {
 function loadDailyData() {
   try {
     const data = readSectionV2("daily", DAILY_KEY);
-    if (data && data.records && typeof data.records === "object") return data;
+    if (data && data.records && typeof data.records === "object" && !Array.isArray(data.records)) {
+      // 損壞紀錄（null/字串/壞日期）逐筆略過，戰績與月曆不可因此崩潰
+      const records = {};
+      for (const [date, r] of Object.entries(data.records)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !r || typeof r !== "object" || Array.isArray(r)) continue;
+        const num = v => (Number.isFinite(v) && v >= 0) ? v : 0;
+        records[date] = { ...r, elapsedMs: num(r.elapsedMs), score: num(r.score),
+          mistakes: num(r.mistakes), maxCombo: num(r.maxCombo) };
+      }
+      return { ...data, records };
+    }
   } catch (e) {}
   return { records: {} };
 }
@@ -2991,10 +3013,50 @@ function loadProfile() {
       for (const k of ["stars","wins","cleanWins","wins10","bestCombo"])
         if (!Number.isFinite(out[k]) || out[k] < 0) out[k] = 0;
       if (!Array.isArray(out.ach)) out.ach = [];
+      out.ach = out.ach.filter(x => typeof x === "string");
       if (!Array.isArray(out.xmasBonus)) out.xmasBonus = [];
       if (!Array.isArray(out.nyBonus)) out.nyBonus = [];
+      if (!Number.isFinite(out.fastestMs) || out.fastestMs <= 0) out.fastestMs = null;
+      if (typeof out.skin !== "string") out.skin = "siro";
+      if (typeof out.outfit !== "string") out.outfit = "none";
+      for (const k of ["quickBestCount", "quickCleanBest", "quickRuns"])
+        if (out[k] !== undefined && (!Number.isFinite(out[k]) || out[k] < 0)) out[k] = 0;
+      // 巢狀欄位損壞（匯入或本機損壞）不可讓結算/成就/個人頁崩潰或出現 NaN
+      const num = v => (Number.isFinite(v) && v >= 0) ? v : 0;
+      const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
       if (!Array.isArray(out.history)) out.history = [];
-      if (!out.sizeStats || typeof out.sizeStats !== "object") out.sizeStats = {};
+      out.history = out.history.filter(h => isObj(h) && typeof h.date === "string")
+        .map(h => ({ ...h, n: num(h.n), ms: num(h.ms), mistakes: num(h.mistakes),
+          hints: num(h.hints), score: num(h.score), combo: num(h.combo), stars: num(h.stars) }));
+      if (!isObj(out.sizeStats)) out.sizeStats = {};
+      for (const [n, x] of Object.entries(out.sizeStats)) {
+        if (!isObj(x)) { delete out.sizeStats[n]; continue; }
+        for (const k of ["plays","totalMs","mistakes","clean","hints","score","bestScore","stars3","combo","bestCombo"])
+          x[k] = num(x[k]);
+        x.bestMs = (Number.isFinite(x.bestMs) && x.bestMs > 0) ? x.bestMs : null;
+      }
+      if (out.skillStats !== undefined) {
+        if (!isObj(out.skillStats)) out.skillStats = undefined;
+        else for (const k of Object.keys(out.skillStats)) out.skillStats[k] = num(out.skillStats[k]);
+      }
+      if (out.modeWins !== undefined) {
+        if (!isObj(out.modeWins)) out.modeWins = undefined;
+        else for (const k of ["easy", "hard"]) if (out.modeWins[k] !== undefined) out.modeWins[k] = num(out.modeWins[k]);
+      }
+      if (out.doubleStats !== undefined) {
+        if (!isObj(out.doubleStats)) out.doubleStats = undefined;
+        else { for (const k of ["wins","wins9","clean","totalMs"]) out.doubleStats[k] = num(out.doubleStats[k]);
+          out.doubleStats.bestMs = (Number.isFinite(out.doubleStats.bestMs) && out.doubleStats.bestMs > 0) ? out.doubleStats.bestMs : null; }
+      }
+      if (out.weekly !== undefined) {
+        if (!isObj(out.weekly)) out.weekly = undefined;
+        else { out.weekly.doneCount = num(out.weekly.doneCount);
+          out.weekly.bestMs = (Number.isFinite(out.weekly.bestMs) && out.weekly.bestMs > 0) ? out.weekly.bestMs : null;
+          out.weekly.lastMs = num(out.weekly.lastMs); }
+      }
+      if (out.missions && (!isObj(out.missions) || !Array.isArray(out.missions.ids) ||
+          !isObj(out.missions.prog) || !Array.isArray(out.missions.done)))
+        out.missions = null;
       return out;
     }
   } catch (e) {}
@@ -3759,7 +3821,14 @@ function startWeekly() {
   weeklyWeekKey = weeklyKey();
   let restored = null;
   try { const d = readAutosaveV2("weekly");
-    if (d && d.weekKey === weeklyWeekKey && Array.isArray(d.board) && d.board.length === 10) restored = d;
+    // 與每日/一般模式一致驗證盤面：損壞存檔（匯入或本機損壞）不可讓每週挑戰崩潰或出現 NaN
+    const boardOk = d && Array.isArray(d.board) && d.board.length === 10 && d.board.every(row =>
+      Array.isArray(row) && row.length === 10 && row.every(v => Number.isInteger(v) && v >= 0 && v <= 4));
+    if (d && d.weekKey === weeklyWeekKey && boardOk) {
+      const num = v => (Number.isFinite(v) && v >= 0) ? v : 0;
+      restored = { board: d.board, score: num(d.score), combo: num(d.combo),
+        mistakes: num(d.mistakes), maxCombo: num(d.maxCombo), elapsedMs: num(d.elapsedMs) };
+    }
   } catch(e) {}
   hideSiroBubble();
   document.body.classList.remove("home-mode");
@@ -6232,7 +6301,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2026.12.25-32";
+const APP_VERSION = "2026.12.27-1";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
