@@ -1053,18 +1053,6 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     </div>
   </div>
   <div id="achToast"></div>
-  <div id="tutorialOverlay">
-    <div class="settings-card">
-      <h2>🤍 怎麼玩 SIRO DOKU</h2>
-      <div class="tut-row">🐱 每個<b>顏色區域</b>、每一<b>列</b>、每一<b>欄</b>，都恰好放一隻貓。</div>
-      <div class="tut-row">🚫 貓咪不能相鄰，連斜角碰到也不行。</div>
-      <div class="tut-row">✕ 單擊打叉叉排除不可能的格子，滑動可以連續打叉／擦叉。</div>
-      <div class="tut-row">👆👆 雙擊放貓。放對了音高會越爬越高，字卡還會念出來！</div>
-      <div class="tut-row">💡 卡住就按提示：先圈出最有機會的範圍，再按一次才指出哪一格。</div>
-      <div class="tut-row">⭐ 過關得星星：零失誤一顆、不用提示一顆，集星星解鎖新貓咪！</div>
-      <button id="tutorialClose">開始玩！</button>
-    </div>
-  </div>
   <div id="dailyDoneOverlay">
     <div class="settings-card">
       <div class="daily-done-text" id="dailyDoneText">✅ 已完成每日挑戰</div>
@@ -1295,6 +1283,91 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     return a; // 盤面內容原樣保留，遊戲端讀取時另有驗證
   }
 
+  function clamp01(v, fallback) {
+    var n = typeof v === "string" ? parseFloat(v) : v;
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
+  }
+  function sanitizeSettings(s, warnings) {
+    if (!isObj(s)) { if (s != null) warnings.push("settings 格式異常，使用預設值"); return {}; }
+    var out = {}; for (var k in s) out[k] = s[k];
+    if ("volume" in out) out.volume = clamp01(out.volume, 0.8);
+    if ("musicVolume" in out) out.musicVolume = clamp01(out.musicVolume, 0.35);
+    if (typeof out.soundStyle !== "string") delete out.soundStyle;
+    return out;
+  }
+  function sanitizeQuickRecord(r) {
+    if (!isObj(r)) return null;
+    var bySize = isObj(r.bySize) ? r.bySize : {};
+    return {
+      count: num(r.count),
+      bySize: { 4: num(bySize[4]), 5: num(bySize[5]), 6: num(bySize[6]) },
+      avg: Number.isFinite(r.avg) && r.avg >= 0 ? r.avg : 0,
+      totalMistakes: num(r.totalMistakes),
+      fastest: isObj(r.fastest) && Number.isFinite(r.fastest.sec) && r.fastest.sec >= 0
+        ? { n: num(r.fastest.n), sec: r.fastest.sec } : null,
+      date: typeof r.date === "string" ? r.date : "",
+      records: (Array.isArray(r.records) ? r.records : [])
+        .filter(function (x) { return isObj(x); })
+        .map(function (x) { return { n: num(x.n),
+          sec: Number.isFinite(x.sec) && x.sec >= 0 ? x.sec : 0,
+          mistakes: num(x.mistakes) }; })
+    };
+  }
+  function sanitizeQuick(q, warnings) {
+    if (!isObj(q)) { if (q != null) warnings.push("quick 格式異常，使用預設值"); q = {}; }
+    return {
+      best: num(q.best), bestRecord: sanitizeQuickRecord(q.bestRecord),
+      lastRecord: sanitizeQuickRecord(q.lastRecord),
+      attempts: num(q.attempts), totalCount: num(q.totalCount),
+      played: (Array.isArray(q.played) ? q.played : [])
+        .filter(function (x) { return typeof x === "string"; }),
+      penaltyV1: !!q.penaltyV1, statsV2: !!q.statsV2
+    };
+  }
+  function sanitizeLevels(l, warnings) {
+    if (!isObj(l)) { if (l != null) warnings.push("levels 格式異常，使用預設值"); return {}; }
+    var out = {};
+    for (var k in l) if (Number.isInteger(l[k]) && l[k] >= 1) out[k] = l[k];
+    return out;
+  }
+  function sanitizeAutosaveSection(a, warnings) {
+    var out = { easy: null, hard: null, daily: {}, weekly: null };
+    if (!isObj(a)) { if (a != null) warnings.push("autosave 格式異常，已略過"); return out; }
+    out.easy = sanitizeAutosave(a.easy, warnings, "autosave.easy");
+    out.hard = sanitizeAutosave(a.hard, warnings, "autosave.hard");
+    if (a.lastSlot === "easy" || a.lastSlot === "hard") out.lastSlot = a.lastSlot;
+    if (isObj(a.daily)) for (var date in a.daily) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      var s = sanitizeAutosave(a.daily[date], warnings, "autosave.daily[" + date + "]");
+      if (s) out.daily[date] = s;
+    }
+    // 每週存檔格式不同（只有 board，沒有 regions）：驗 10×10 盤面
+    if (isObj(a.weekly) && Array.isArray(a.weekly.board) && a.weekly.board.length === 10 &&
+        a.weekly.board.every(function (row) { return Array.isArray(row) && row.length === 10; }))
+      out.weekly = a.weekly;
+    return out;
+  }
+  // v2 其他區段逐欄消毒：損壞的 settings/quick/levels/autosave 不可原樣
+  // 寫回讓遊戲崩潰（匯入備份與既有 v2 開機都走這裡）。
+  function sanitizeSave(v2, warnings) {
+    v2.profile = sanitizeProfile(v2.profile, warnings);
+    v2.daily = sanitizeDaily(v2.daily, warnings);
+    v2.settings = sanitizeSettings(v2.settings, warnings);
+    v2.levels = sanitizeLevels(v2.levels, warnings);
+    v2.pool = isObj(v2.pool) ? v2.pool : null;
+    v2.doubleLevel = Number.isInteger(v2.doubleLevel) && v2.doubleLevel >= 1
+      ? v2.doubleLevel : 1;
+    v2.autosave = sanitizeAutosaveSection(v2.autosave, warnings);
+    v2.quick = sanitizeQuick(v2.quick, warnings);
+    v2.tutorialSeen = !!v2.tutorialSeen;
+    var legacy = {};
+    if (isObj(v2.legacyUnknown))
+      for (var k in v2.legacyUnknown)
+        if (typeof v2.legacyUnknown[k] === "string") legacy[k] = v2.legacyUnknown[k];
+    v2.legacyUnknown = legacy;
+    return v2;
+  }
+
   // 從舊 key 集合組裝 v2 存檔。get(key)->string|null，listKeys()->string[]
   function buildV2(get, listKeys, now) {
     now = now || new Date();
@@ -1362,7 +1435,7 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     });
     if (prunedDaily) warnings.push("每日進行中存檔有 " + prunedDaily + " 筆超過 " +
       DAILY_AUTOSAVE_KEEP_DAYS + " 天，新格式不收（舊 key 仍保留）");
-    return { save: v2, warnings: warnings };
+    return { save: sanitizeSave(v2, warnings), warnings: warnings };
   }
 
   function validateV2(v) {
@@ -1386,8 +1459,11 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     if (existing != null) {
       var parsed = null;
       try { parsed = JSON.parse(existing); } catch (e) { /* 壞掉的新格式視同不存在，重新遷移 */ }
-      if (parsed && validateV2(parsed).length === 0)
-        return { ok: true, alreadyMigrated: true, save: parsed, warnings: [] };
+      if (parsed && validateV2(parsed).length === 0) {
+        var w0 = [];
+        return { ok: true, alreadyMigrated: true,
+                 save: sanitizeSave(parsed, w0), warnings: w0 };
+      }
     }
     var built;
     try {
@@ -1436,11 +1512,9 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     if (parsed.version === 2) {
       var errors = validateV2(parsed.data);
       if (errors.length) return { ok: false, reason: "invalid", detail: errors.join("; ") };
-      // v2 備份也逐欄消毒：損壞的 profile/daily 不可原樣寫回讓遊戲崩潰
+      // v2 備份也逐欄消毒：損壞的各區段不可原樣寫回讓遊戲崩潰
       var warnings2 = [];
-      parsed.data.profile = sanitizeProfile(parsed.data.profile, warnings2);
-      parsed.data.daily = sanitizeDaily(parsed.data.daily, warnings2);
-      return { ok: true, save: parsed.data, warnings: warnings2 };
+      return { ok: true, save: sanitizeSave(parsed.data, warnings2), warnings: warnings2 };
     }
     if (parsed.version === 1 && isObj(parsed.data)) {
       var data = parsed.data;
@@ -1552,7 +1626,7 @@ function writeAutosaveV2(slot, payload) {
     if (!saveV2Cache.autosave) saveV2Cache.autosave = { easy: null, hard: null, daily: {}, weekly: null };
     const a = saveV2Cache.autosave;
     if (slot.startsWith("daily:")) {
-      if (!a.daily) a.daily = {};
+      if (!a.daily || typeof a.daily !== "object" || Array.isArray(a.daily)) a.daily = {};
       if (payload) a.daily[slot.slice(6)] = cloneV2(payload); else delete a.daily[slot.slice(6)];
     } else {
       a[slot] = cloneV2(payload);
@@ -1578,7 +1652,17 @@ function writeAutosaveV2(slot, payload) {
 function readQuickV2() {
   const dflt = { best: 0, bestRecord: null, lastRecord: null, attempts: 0,
                  totalCount: 0, played: [], penaltyV1: false, statsV2: false };
-  if (saveV2Cache && saveV2Cache.quick) return { ...dflt, ...cloneV2(saveV2Cache.quick) };
+  if (saveV2Cache && saveV2Cache.quick) {
+    const q = { ...dflt, ...cloneV2(saveV2Cache.quick) };
+    // 損壞欄位正規化（遷移器已消毒，這裡防 cache 被寫壞後出題/戰績崩潰）
+    for (const f of ["best", "attempts", "totalCount"])
+      if (!Number.isFinite(q[f]) || q[f] < 0) q[f] = 0;
+    if (!Array.isArray(q.played)) q.played = [];
+    q.played = q.played.filter(x => typeof x === "string");
+    for (const f of ["bestRecord", "lastRecord"])
+      if (!q[f] || typeof q[f] !== "object" || Array.isArray(q[f])) q[f] = null;
+    return q;
+  }
   try {
     return { ...dflt,
       best: parseInt(localStorage.getItem("siro-quick-best") || "0", 10) || 0,
@@ -1747,6 +1831,10 @@ function restoreTestJump() {
 }
 let settings = { sound: true, vibration: true, dark: false, pattern: true, autoX: true, elimAnim: true, volume: 0.8, soundStyle: 'marimba', music: true, musicVolume: 0.35, voice: true, lives: true, testMode: false, pure: false };
 try { settings = { ...settings, ...(readSectionV2("settings", SETTINGS_KEY) || {}) }; } catch (e) {}
+// 損壞的音量（字串/物件/超界）會讓 gain 與滑桿變 NaN，載入時夾回 0–1
+for (const [k, d] of [["volume", 0.8], ["musicVolume", 0.35]])
+  settings[k] = Number.isFinite(settings[k]) ? Math.min(1, Math.max(0, settings[k])) : d;
+if (typeof settings.soundStyle !== "string") settings.soundStyle = "marimba";
 let boardEnter = false, dragMarkCount = 0;
 function saveSettings() { saveSectionV2("settings", settings, SETTINGS_KEY); }
 function applySettings() {
@@ -5749,11 +5837,6 @@ document.getElementById("shareResultBtn").onclick = async () => {
   vibrate(8);
 };
 const tutorialOverlay = document.getElementById("tutorialOverlay");
-document.getElementById("tutorialClose").onclick = () => {
-  tutorialOverlay.style.display = "none";
-  writeTutorialSeenV2();
-  playSound('cat', 3); vibrate(10);
-};
 tutorialOverlay.addEventListener("click", e => {
   if (e.target === tutorialOverlay) tutorialOverlay.style.display = "none";
 });
@@ -6138,7 +6221,8 @@ document.addEventListener("dblclick", e => {
 // --- Android 返回鍵適配：攔截返回，依目前畫面逐層退回，永遠不直接關遊戲 ---
 const exitOverlay = document.getElementById("exitOverlay");
 let exitingGame = false;
-const isShown = id => document.getElementById(id).style.display === "flex";
+// 教學/編輯器以 display:block 開啟，其餘彈窗用 flex，兩者都算顯示中
+const isShown = id => ["flex", "block"].includes(document.getElementById(id).style.display);
 const hideOverlay = id => { document.getElementById(id).style.display = "none"; };
 // 畫面堆疊（P0-4）：由上而下的彈窗優先序，返回鍵只關最上層。
 // 新增彈窗時在這裡加一列即可，不用再改 handleBack 的判斷鏈。
@@ -6146,8 +6230,11 @@ const SCREEN_STACK = [
   { id: "gameConfirmOverlay" },     // 通用確認（返回=取消）
   { id: "exitOverlay" },            // 關閉確認
   { id: "restartConfirmOverlay" },  // 重來確認（返回=取消）
+  { id: "reviewOverlay", close: () => { clearInterval(reviewTimer); reviewTimer = null;
+      hideOverlay("reviewOverlay"); } }, // 賽後復盤疊在過關窗上，返回只關復盤
   { id: "dailyDoneOverlay" },
   { id: "tutorialOverlay" },
+  { id: "editorOverlay" },          // 自訂題編輯器（測試區進入）
   { id: "batchHelpOverlay" },
   { id: "quickResultOverlay" },
   { id: "streakOverlay", close: () => document.getElementById("streakContinue").click() }, // 返回=繼續
@@ -6301,7 +6388,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2026.12.27-1";
+const APP_VERSION = "2026.12.28-1";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
@@ -6679,7 +6766,17 @@ function edMsg(text, ok) {
   el.textContent = text; el.style.color = ok ? "#2e7d32" : "#c62828";
 }
 function edSaved() {
-  try { return JSON.parse(localStorage.getItem("siro-custom-puzzles") || "[]"); } catch(e) { return []; }
+  // 損壞的自訂題（非陣列/壞條目）直接濾掉，不讓編輯器清單崩潰
+  try {
+    const raw = JSON.parse(localStorage.getItem("siro-custom-puzzles") || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(p => p && typeof p === "object" &&
+      Number.isInteger(p.n) && p.n >= 4 && p.n <= 10 &&
+      typeof p.regions === "string" && p.regions.length === p.n * p.n &&
+      Array.isArray(p.answers) &&
+      p.answers.every(a => Array.isArray(a) && Number.isInteger(a[0]) &&
+        Number.isInteger(a[1]) && a[0] >= 0 && a[0] < p.n && a[1] >= 0 && a[1] < p.n));
+  } catch(e) { return []; }
 }
 function edRenderSaved() {
   const list = document.getElementById("edSavedList"); if (!list) return;
