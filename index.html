@@ -4486,10 +4486,11 @@ input, textarea { -webkit-user-select:text; user-select:text; }
   }
 
   /* 彈窗放慢與卡頓優化（2026-12-31 錄影「速度太快、還是有卡頓」）：
-     進場 960ms 緩慢果凍（JS）；卡片只在進場期間掛合成層提示，
-     縮放走合成器不逐幀重繪大卡內容，結束即撤不留圖層。
-     雪花拿掉逐片 will-change（34 片各一合成層太貴，transform
-     動畫本身會被合成器接手）。煙火降載在 JS（30fps/無寬暈）。 */
+     進場 640ms 果凍（960÷1.5）、回彈尾段縮短（JS）；卡片只在進場期間
+     掛合成層提示，縮放走合成器不逐幀重繪大卡內容，結束即撤
+     不留圖層。雪花拿掉逐片 will-change（34 片各一合成層太貴，
+     transform 動畫本身會被合成器接手）。煙火降載在 JS。
+     v44 系統 morph 的內容延遲淡入與 vignette 已撤，回線上版款。 */
   .overlay-opening-card {
     will-change: transform !important;
     backface-visibility: hidden;
@@ -6250,7 +6251,7 @@ document.addEventListener("pointerdown", e => {
   if (!b) return;
   const r = b.getBoundingClientRect();
   if (r.width > 0 && r.width <= 180 && r.height <= 180)
-    lastOverlaySource = { x: r.left + r.width / 2, y: r.top + r.height / 2, at: Date.now() };
+    lastOverlaySource = { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, at: Date.now() };
 }, true);
 function openOverlay(target, display = "flex") {
   const el = overlayEl(target);
@@ -6268,9 +6269,10 @@ function openOverlay(target, display = "flex") {
   if (card) { card.style.opacity = ""; card.style.transform = ""; card.style.transformOrigin = ""; }
   el.style.display = display;
   openOverlays.add(el); syncOverlayOpenClass();
-  // 果凍彈簧進場：只動 transform、全程不透明（不淡入＝無幽靈卡閃爍），
-  // 不用 backdrop-filter、不切底層樣式；首頁粒子在壓暗層後繼續跑。
-  // WAAPI 合成器執行；結束 cancel 清殘留（fill 不留）。
+  // 果凍進場（線上版 v43 款，白小白實機確認順暢）：卡片全程
+  // 不透明（不淡入＝無幽靈卡閃爍）、內容跟著一起彈出；
+  // WAAPI 執行，結束 cancel 清殘留（fill 不留）。
+  // v44 系統 morph（非等比/圓角收斂/內容延遲/壓暗漸入）已撤。
   if (card && !prefersReducedMotion() && typeof card.animate === "function") {
     const cr = card.getBoundingClientRect();
     const src = (lastOverlaySource && Date.now() - lastOverlaySource.at < 1200)
@@ -6279,17 +6281,18 @@ function openOverlay(target, display = "flex") {
     const oy = src ? src.y - cr.top : cr.height * 0.42;
     card.style.transformOrigin = ox.toFixed(1) + "px " + oy.toFixed(1) + "px";
     // 合成層提示只在進場期間掛（結束即撤）：大卡縮放走合成器、
-    // 不逐幀重繪內容；translateZ(0) 同理。曲線改緩起步，
-    // 640ms 前段太衝看起來像瞬間放大，放慢至 960ms 緩慢果凍。
+    // 不逐幀重繪內容；translateZ(0) 同理。緩起步曲線保留
+    // 總時長 960÷1.5＝640ms（白小白：開啟速度快 1.5 倍、
+    // 回彈太久）；回彈尾段由約 310ms 縮到約 190ms、少一次
+    // 振盪，緩起步曲線保留順暢感。
     card.classList.add("overlay-opening-card");
     const from = src ? 0.14 : 0.9;
     const anim = card.animate([
-      { transform: `translateZ(0) scale(${from},${from})`, offset: 0 },
-      { transform: "translateZ(0) scale(1.035,0.97)", offset: 0.62 },
-      { transform: "translateZ(0) scale(0.99,1.012)", offset: 0.82 },
-      { transform: "translateZ(0) scale(1.005,0.997)", offset: 0.93 },
+      { transform: `translateZ(0) scale(${from})`, offset: 0 },
+      { transform: "translateZ(0) scale(1.035,0.97)", offset: 0.7 },
+      { transform: "translateZ(0) scale(0.995,1.006)", offset: 0.88 },
       { transform: "translateZ(0) scale(1,1)", offset: 1 }
-    ], { duration: 960, easing: "cubic-bezier(.3,.85,.35,1)" });
+    ], { duration: 640, easing: "cubic-bezier(.3,.85,.35,1)" });
     el._openAnim = anim;
     const done = () => {
       if (el._openAnim === anim) el._openAnim = null;
@@ -12243,7 +12246,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2026.12.31-43";
+const APP_VERSION = "2026.12.31-45";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
