@@ -4929,7 +4929,7 @@ input, textarea { -webkit-user-select:text; user-select:text; }
         <button type="button" class="home-mode-card wide" id="homeInfiniteBtn" data-home-mode="infinite" style="--mode-color:#6c5ce7" aria-label="無限">
           <span class="home-mode-head"><span class="home-mode-icon" aria-hidden="true">♾️</span><span class="home-mode-name">無限</span></span>
           <span class="home-mode-name-collapsed" aria-hidden="true">無限</span>
-          <span class="home-mode-detail"><span class="home-mode-meta" data-home-mode-meta="infinite">起始 30 秒</span>
+          <span class="home-mode-detail"><span class="home-mode-meta" data-home-mode-meta="infinite">🏆 最佳 0 題</span>
           <span class="home-mode-desc">起始 30 秒 · 通關 +5 秒<br>失誤 -2 秒 · 提示 -1 秒</span>
           <span class="home-mode-start" data-home-start="infinite">▶ 開始</span></span>
         </button>
@@ -8522,8 +8522,8 @@ function updateDailyUI() {
   const im = document.querySelector('[data-home-mode-meta="infinite"]');
   if (im) {
     let ibest = 0;
-    try { ibest = readInfiniteBest().best || 0; } catch (e) {}
-    setMqText(im, ibest > 0 ? `🏆 最佳 ${ibest} 題` : "起始 30 秒");
+    try { ibest = Math.max(readInfiniteBest().best || 0, loadProfile().infiniteBestCount || 0); } catch (e) {}
+    setMqText(im, `🏆 最佳 ${ibest} 題`);
   }
   { const dl = readDoubleLevelV2();
     const dsz = doubleSizeForLevel(dl);
@@ -12210,7 +12210,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2026.12.31-49";
+const APP_VERSION = "2026.12.31-50";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
