@@ -178,6 +178,11 @@
   body.dark #snowLayer .flake { color: #dff3ff; opacity: .9; }
   @keyframes snowFall { to { transform: translate3d(var(--drift, 24px), 112vh, 0) rotate(240deg); } }
   @media (prefers-reduced-motion: reduce) { #snowLayer { display: none !important; } }
+  /* 跨年煙火：背景層 canvas，不擋操作；只在首頁＋活動期間（body.new-year）顯示 */
+  #fireworksCanvas { position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 1; display: none; opacity: 1; }
+  body.home-mode.new-year #fireworksCanvas { display: block; }
+  @media (prefers-reduced-motion: reduce) { #fireworksCanvas { display: none !important; } }
   #homeScreen { position: relative; z-index: 1; display: none; width: 100%; flex: 1; flex-direction: column; align-items: center;
     justify-content: safe center; gap: 10px; padding: 48px 14px 20px; overflow-y: auto; }
   body.home-mode #homeScreen { display: flex; }
@@ -2936,19 +2941,26 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     outline: 3px solid var(--set-accent); outline-offset: 2px;
   }
   #settingsOverlay .setting-card-row input[type="range"] {
-    flex: 0 1 150px; width: min(150px, 40vw); height: 44px; margin: 0;
+    flex: 0 1 138px; width: min(138px, 38vw); height: 44px; margin: 0;
     accent-color: var(--set-accent) !important; touch-action: pan-y;
   }
-  /* choice 列固定高＋不換行：四外觀列高/按鈕位置完全一致，
-     說明文字在左欄內換行吸收寬度差，不再把 segmented 擠到第二行 */
-  #settingsOverlay .setting-choice-row { flex-wrap: nowrap; height: 88px; min-height: 88px; }
+  /* choice 列上下兩段：標題/說明整行一行、分段按鈕整行在下方。
+     舊版左右並排時 segment-3 佔 192px，左欄只剩約 120px，
+     「音效風格」「選擇操作音效的音色」被擠成醜斷行（2026-12-31 截圖）。
+     兩列（音效風格/介面風格）同結構同高，四外觀位置固定不跳。 */
+  #settingsOverlay .setting-choice-row {
+    flex-direction: column; align-items: stretch; gap: 10px;
+    height: 124px; min-height: 124px;
+  }
+  #settingsOverlay .setting-choice-row .setting-copy strong,
+  #settingsOverlay .setting-choice-row .setting-copy small { white-space: nowrap; }
   #settingsOverlay .setting-segment {
     position: relative; display: flex; flex: 0 0 auto; height: 48px;
-    margin-left: auto; padding: 4px; overflow: hidden;
+    width: 100%; margin-left: 0; padding: 4px; overflow: hidden;
     background: var(--set-seg-bg); border-radius: 999px;
   }
-  #settingsOverlay .setting-segment.segment-2 { width: 136px; }
-  #settingsOverlay .setting-segment.segment-3 { width: 192px; }
+  #settingsOverlay .setting-segment.segment-2,
+  #settingsOverlay .setting-segment.segment-3 { width: 100%; }
   /* 滑動指示塊：彈簧驅動 --seg-p（選項序號單位），像開關旋鈕移動 */
   #settingsOverlay .seg-thumb {
     position: absolute; left: 4px; top: 4px; bottom: 4px;
@@ -2974,8 +2986,7 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     #settingsOverlay .setting-card-row { gap: 10px; padding: 12px 13px; border-radius: 18px; }
     #settingsOverlay .switch-toggle { width: 72px; height: 42px; min-width: 72px; }
     #settingsOverlay .switch-knob { width: 34px; height: 34px; transform: translateX(calc(var(--switch-p) * 30px)) scaleX(var(--switch-stretch)); }
-    #settingsOverlay .setting-segment.segment-2 { width: 128px; }
-    #settingsOverlay .setting-segment.segment-3 { width: 180px; }
+    #settingsOverlay .setting-choice-row { height: 118px; min-height: 118px; }
     #settingsOverlay .setting-segment .toggle { padding: 8px 2px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -3456,6 +3467,24 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     line-height: 1.55; color: var(--mode-color); white-space: nowrap; }
   .home-mode-desc { padding: 1px 0; font-size: .72rem; font-weight: 700; line-height: 1.55;
     color: var(--hm-sub); white-space: nowrap; }
+  /* 過長文字跑馬燈（2026-12-31）：meta/desc 每行一個 .mq-line，
+     量測溢出才捲（JS WAAPI 來回＋兩端停頓），不溢出靜止；
+     捲動時兩端漸隱遮罩，reduced-motion 改省略號不捲。 */
+  .home-mode-meta, .home-mode-desc { display: block; overflow: hidden; max-width: 100%; }
+  .mq-line { display: block; overflow: hidden; white-space: nowrap; max-width: 100%; }
+  .mq-inner { display: inline-block; white-space: nowrap; will-change: transform; }
+  /* 漸隱收窄到 10px＋inner 左右 12px 內距補償：停頓在起點時頭字
+     在漸隱區外（12>10）、捲到尾端尾字同理，頭尾字完整不被邊切；
+     JS 捲動距離含兩側補償 24px。 */
+  .mq-line.mq-on {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+            mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+  }
+  .mq-line.mq-on .mq-inner { padding: 0 12px; }
+  .mq-line.mq-static .mq-inner {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top;
+  }
+  #homeContinueBtn > span { display: block; overflow: hidden; max-width: 100%; }
   /* 開始鈕貼底、模式色實心、完整顯示不被卡片裁切 */
   .home-mode-start {
     margin-top: auto; display: flex; align-items: center; justify-content: center;
@@ -4012,12 +4041,90 @@ input, textarea { -webkit-user-select:text; user-select:text; }
   body.glass-theme.home-mode .phone, body.glass-theme:not(.home-mode) .phone { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27800%27%20viewBox%3D%270%200%20400%20800%27%20preserveAspectRatio%3D%27xMidYMid%20slice%27%3E%0A%3Cdefs%3E%3Cg%20id%3D%27p%27%3E%3Cellipse%20cx%3D%270%27%20cy%3D%278%27%20rx%3D%2713%27%20ry%3D%2710%27%2F%3E%3Cellipse%20cx%3D%27-17%27%20cy%3D%27-6%27%20rx%3D%276%27%20ry%3D%278%27%20transform%3D%27rotate%28-18%20-17%20-6%29%27%2F%3E%3Cellipse%20cx%3D%27-6%27%20cy%3D%27-13%27%20rx%3D%276%27%20ry%3D%278.5%27%2F%3E%3Cellipse%20cx%3D%277%27%20cy%3D%27-12%27%20rx%3D%276%27%20ry%3D%278.5%27%20transform%3D%27rotate%2814%207%20-12%29%27%2F%3E%3Cellipse%20cx%3D%2717%27%20cy%3D%27-3%27%20rx%3D%275.5%27%20ry%3D%277.5%27%20transform%3D%27rotate%2828%2017%20-3%29%27%2F%3E%3C%2Fg%3E%3C%2Fdefs%3E%0A%3Cpath%20d%3D%27M0%200H400V120C300%20170%20210%2090%20110%20130C55%20152%2020%20140%200%20118Z%27%20fill%3D%27%23ffffff%27%20opacity%3D%27.55%27%2F%3E%0A%3Cpath%20d%3D%27M0%20250C70%20210%20130%20260%2090%20340C60%20400%2025%20420%200%20410Z%27%20fill%3D%27%23bcdcf6%27%20opacity%3D%27.5%27%2F%3E%0A%3Cpath%20d%3D%27M400%20180C340%20220%20330%20300%20400%20360Z%27%20fill%3D%27%23bcdcf6%27%20opacity%3D%27.45%27%2F%3E%0A%3Cpath%20d%3D%27M0%20800V660C90%20600%20180%20690%20270%20640C330%20606%20370%20620%20400%20650V800Z%27%20fill%3D%27%239cc8ee%27%20opacity%3D%27.6%27%2F%3E%0A%3Cpath%20d%3D%27M0%20800V725C110%20675%20230%20745%20400%20700V800Z%27%20fill%3D%27%23ffffff%27%20opacity%3D%27.5%27%2F%3E%0A%3Cg%20transform%3D%27translate%28352%20338%29%27%20fill%3D%27%237db8e8%27%20opacity%3D%27.34%27%3E%3Cpath%20d%3D%27M-34%20-18%20L-40%20-52%20Q-38%20-60%20-30%20-54%20L-8%20-34Z%27%2F%3E%3Cpath%20d%3D%27M34%20-18%20L40%20-52%20Q38%20-60%2030%20-54%20L8%20-34Z%27%2F%3E%3Cellipse%20cx%3D%270%27%20cy%3D%270%27%20rx%3D%2742%27%20ry%3D%2736%27%2F%3E%3Ccircle%20cx%3D%27-15%27%20cy%3D%272%27%20r%3D%273.4%27%20fill%3D%27%23ffffff%27%20opacity%3D%27.85%27%2F%3E%3Ccircle%20cx%3D%2715%27%20cy%3D%272%27%20r%3D%273.4%27%20fill%3D%27%23ffffff%27%20opacity%3D%27.85%27%2F%3E%3C%2Fg%3E%0A%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2836%20120%29%20rotate%28-14%29%20scale%281.0%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.5%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28330%2086%29%20rotate%2818%29%20scale%280.8%29%27%20fill%3D%27%236aa9e0%27%20opacity%3D%270.35%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2870%20300%29%20rotate%2812%29%20scale%280.75%29%27%20fill%3D%27%236aa9e0%27%20opacity%3D%270.32%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28356%20520%29%20rotate%28-10%29%20scale%280.9%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.45%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2830%20560%29%20rotate%2816%29%20scale%281.1%29%27%20fill%3D%27%236aa9e0%27%20opacity%3D%270.3%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28120%20690%29%20rotate%28-18%29%20scale%280.8%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.5%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28320%20720%29%20rotate%2810%29%20scale%281.0%29%27%20fill%3D%27%236aa9e0%27%20opacity%3D%270.32%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28210%20180%29%20rotate%2824%29%20scale%280.6%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.4%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28250%20620%29%20rotate%28-22%29%20scale%280.65%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.42%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2852%20430%29%20rotate%2828%29%20scale%280.6%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.4%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28368%20250%29%20rotate%28-16%29%20scale%280.65%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.45%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28170%20470%29%20rotate%2814%29%20scale%280.55%29%27%20fill%3D%27%236aa9e0%27%20opacity%3D%270.26%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28300%20400%29%20rotate%2820%29%20scale%280.55%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.38%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2896%20770%29%20rotate%288%29%20scale%280.7%29%27%20fill%3D%27%236aa9e0%27%20opacity%3D%270.3%27%2F%3E%3C%2Fsvg%3E") center/cover no-repeat, linear-gradient(180deg,#d9ebfb 0%,#e6f2fd 45%,#cfe6fa 100%); }
   body.glass-theme.dark.home-mode .phone, body.glass-theme.dark:not(.home-mode) .phone { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27800%27%20viewBox%3D%270%200%20400%20800%27%20preserveAspectRatio%3D%27xMidYMid%20slice%27%3E%0A%3Cdefs%3E%3Cg%20id%3D%27p%27%3E%3Cellipse%20cx%3D%270%27%20cy%3D%278%27%20rx%3D%2713%27%20ry%3D%2710%27%2F%3E%3Cellipse%20cx%3D%27-17%27%20cy%3D%27-6%27%20rx%3D%276%27%20ry%3D%278%27%20transform%3D%27rotate%28-18%20-17%20-6%29%27%2F%3E%3Cellipse%20cx%3D%27-6%27%20cy%3D%27-13%27%20rx%3D%276%27%20ry%3D%278.5%27%2F%3E%3Cellipse%20cx%3D%277%27%20cy%3D%27-12%27%20rx%3D%276%27%20ry%3D%278.5%27%20transform%3D%27rotate%2814%207%20-12%29%27%2F%3E%3Cellipse%20cx%3D%2717%27%20cy%3D%27-3%27%20rx%3D%275.5%27%20ry%3D%277.5%27%20transform%3D%27rotate%2828%2017%20-3%29%27%2F%3E%3C%2Fg%3E%3C%2Fdefs%3E%0A%3Cpath%20d%3D%27M0%200H400V120C300%20170%20210%2090%20110%20130C55%20152%2020%20140%200%20118Z%27%20fill%3D%27%232a5078%27%20opacity%3D%27.55%27%2F%3E%0A%3Cpath%20d%3D%27M0%20250C70%20210%20130%20260%2090%20340C60%20400%2025%20420%200%20410Z%27%20fill%3D%27%231d3d5e%27%20opacity%3D%27.5%27%2F%3E%0A%3Cpath%20d%3D%27M400%20180C340%20220%20330%20300%20400%20360Z%27%20fill%3D%27%231d3d5e%27%20opacity%3D%27.45%27%2F%3E%0A%3Cpath%20d%3D%27M0%20800V660C90%20600%20180%20690%20270%20640C330%20606%20370%20620%20400%20650V800Z%27%20fill%3D%27%2316324f%27%20opacity%3D%27.6%27%2F%3E%0A%3Cpath%20d%3D%27M0%20800V725C110%20675%20230%20745%20400%20700V800Z%27%20fill%3D%27%232a5078%27%20opacity%3D%27.5%27%2F%3E%0A%3Cg%20transform%3D%27translate%28352%20338%29%27%20fill%3D%27%234f96d8%27%20opacity%3D%27.34%27%3E%3Cpath%20d%3D%27M-34%20-18%20L-40%20-52%20Q-38%20-60%20-30%20-54%20L-8%20-34Z%27%2F%3E%3Cpath%20d%3D%27M34%20-18%20L40%20-52%20Q38%20-60%2030%20-54%20L8%20-34Z%27%2F%3E%3Cellipse%20cx%3D%270%27%20cy%3D%270%27%20rx%3D%2742%27%20ry%3D%2736%27%2F%3E%3Ccircle%20cx%3D%27-15%27%20cy%3D%272%27%20r%3D%273.4%27%20fill%3D%27%23ffffff%27%20opacity%3D%27.85%27%2F%3E%3Ccircle%20cx%3D%2715%27%20cy%3D%272%27%20r%3D%273.4%27%20fill%3D%27%23ffffff%27%20opacity%3D%27.85%27%2F%3E%3C%2Fg%3E%0A%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2836%20120%29%20rotate%28-14%29%20scale%281.0%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.5%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28330%2086%29%20rotate%2818%29%20scale%280.8%29%27%20fill%3D%27%237db8e8%27%20opacity%3D%270.35%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2870%20300%29%20rotate%2812%29%20scale%280.75%29%27%20fill%3D%27%237db8e8%27%20opacity%3D%270.32%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28356%20520%29%20rotate%28-10%29%20scale%280.9%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.45%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2830%20560%29%20rotate%2816%29%20scale%281.1%29%27%20fill%3D%27%237db8e8%27%20opacity%3D%270.3%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28120%20690%29%20rotate%28-18%29%20scale%280.8%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.5%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28320%20720%29%20rotate%2810%29%20scale%281.0%29%27%20fill%3D%27%237db8e8%27%20opacity%3D%270.32%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28210%20180%29%20rotate%2824%29%20scale%280.6%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.4%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28250%20620%29%20rotate%28-22%29%20scale%280.65%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.42%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2852%20430%29%20rotate%2828%29%20scale%280.6%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.4%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28368%20250%29%20rotate%28-16%29%20scale%280.65%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.45%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28170%20470%29%20rotate%2814%29%20scale%280.55%29%27%20fill%3D%27%237db8e8%27%20opacity%3D%270.26%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%28300%20400%29%20rotate%2820%29%20scale%280.55%29%27%20fill%3D%27%23ffffff%27%20opacity%3D%270.38%27%2F%3E%3Cuse%20href%3D%27%23p%27%20transform%3D%27translate%2896%20770%29%20rotate%288%29%20scale%280.7%29%27%20fill%3D%27%237db8e8%27%20opacity%3D%270.3%27%2F%3E%3C%2Fsvg%3E") center/cover no-repeat, linear-gradient(180deg,#16324f 0%,#10263d 55%,#0d2036 100%); }
 
+  /* ===== v2026.12.31-7 經典模式顏色修復 =====
+     1) 經典深色首頁/設定等浮動鈕底色 #4a2f21 與背景深棕太接近、
+        無邊框，看起來融進背景。改亮一階暖棕＋橘邊＋陰影，
+        同類浮動鈕（換裝/戰績/連勝/測試）一併處理。
+     2) 資訊卡原本是玻璃藍白設計直接套經典：卡面/貓耳/標題/
+        分隔線/分數環/快速計時都是藍色。經典（淺+深）全改暖色系
+        （棕/橘），玻璃版用 :not(.glass-theme) 完全不動。 */
+  body.dark:not(.glass-theme) #backBtn,
+  body.dark:not(.glass-theme) #settingsBtn,
+  body.dark:not(.glass-theme) #homeDressBtn,
+  body.dark:not(.glass-theme) #homeStatsBtn,
+  body.dark:not(.glass-theme) #homeStreakBtn,
+  body.dark:not(.glass-theme) #testBtn {
+    background: linear-gradient(180deg, #7d512f, #5f3a22);
+    color: #ffe8d6;
+    border: 1.5px solid rgba(255,183,77,.65);
+    box-shadow: 0 4px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  /* 經典淺色資訊卡：暖奶油卡面＋暖邊框/陰影 */
+  body:not(.glass-theme):not(.dark) .info-card {
+    background: linear-gradient(180deg, rgba(255,250,242,.97), rgba(255,238,220,.95));
+    border-color: rgba(255,183,77,.55);
+    box-shadow: 0 10px 26px rgba(141,90,40,.20), inset 0 1px 0 #fff;
+  }
+  body:not(.glass-theme):not(.dark) .info-ear {
+    background: linear-gradient(180deg, rgba(255,250,242,.98), rgba(255,240,224,.95));
+    border-color: rgba(255,183,77,.55);
+  }
+  body:not(.glass-theme) .info-center {
+    border-left-color: rgba(188,140,90,.40);
+    border-right-color: rgba(188,140,90,.40);
+  }
+  body:not(.glass-theme) .info-sub { border-top-color: rgba(188,140,90,.32); }
+  /* 標題：經典棕＋橘（取代藍色 logo），深色奶油＋淺橘 */
+  body:not(.glass-theme):not(.dark) .info-center .logo {
+    color: #6d4c41; text-shadow: 0 1px 0 #fff, 0 2px 6px rgba(230,81,0,.25);
+  }
+  body:not(.glass-theme):not(.dark) .info-center .logo span.o { color: #e65100; }
+  body.dark:not(.glass-theme) .info-center .logo {
+    color: #ffe8d6; text-shadow: 0 2px 8px rgba(0,0,0,.45);
+  }
+  body.dark:not(.glass-theme) .info-center .logo span.o { color: #ffb74d; }
+  body.dark:not(.glass-theme) .info-center .subtitle { color: #d7b8a3; }
+  /* 分數/時間/進度：經典橘棕，不用藍 */
+  body:not(.glass-theme):not(.dark) .info-card .score-label,
+  body:not(.glass-theme):not(.dark) .info-card .timer-label { color: #8d6e63; opacity: 1; }
+  body:not(.glass-theme):not(.dark) .info-card #scoreNum,
+  body:not(.glass-theme):not(.dark) .info-card .timer,
+  body:not(.glass-theme):not(.dark) .info-card #scorePct { color: #e65100; }
+  body.dark:not(.glass-theme) .info-card .score-label,
+  body.dark:not(.glass-theme) .info-card .timer-label { color: #d7b8a3; opacity: 1; }
+  body.dark:not(.glass-theme) .info-card #scoreNum,
+  body.dark:not(.glass-theme) .info-card .timer,
+  body.dark:not(.glass-theme) .info-card #scorePct { color: #ffb74d; }
+  body.quick-mode:not(.glass-theme) .info-card #timer { color: #e65100; }
+  body.quick-mode.dark:not(.glass-theme) .info-card #timer { color: #ffb74d; }
+  /* 分數環：經典橘實色（取代藍綠漸層），軌道暖色 */
+  body:not(.glass-theme) .info-card .score-ring-fg { stroke: #ff9800; }
+  body:not(.glass-theme):not(.dark) .info-card .score-ring-track { stroke: rgba(188,140,90,.30); }
+  body:not(.glass-theme):not(.dark) .info-sub #progress { color: #8d6e63; }
+  body.dark:not(.glass-theme) .info-sub #progress { color: #d7b8a3; }
+  /* 規則膠囊：經典暖底 */
+  body:not(.glass-theme):not(.dark) .info-card .rule-card {
+    background: #fff3e0; color: #6d4c41; border: 1px solid rgba(255,183,77,.55);
+    box-shadow: 0 1px 3px rgba(141,90,40,.12);
+  }
+  body.dark:not(.glass-theme) .info-card .rule-card {
+    background: #5f3a22; color: #ffe0cc; border: 1px solid rgba(255,183,77,.45);
+  }
+  /* 貓咪進度列（與資訊卡同視覺區）：經典不用藍底/藍框 */
+  body:not(.glass-theme):not(.dark) .cat-progress-bar .progress-icon {
+    background: #f7ecd9; border-color: rgba(188,140,90,.55);
+  }
+  body:not(.glass-theme) .cat-progress-bar .progress-icon.done {
+    border-color: #ff9800; box-shadow: 0 2px 6px rgba(230,81,0,.30);
+  }
+
 </style>
 </head>
 <body>
 <div id="specialIntro"><div class="big"></div><div class="sub"></div></div>
 <div class="phone">
   <div id="snowLayer" aria-hidden="true"></div>
+  <canvas id="fireworksCanvas" aria-hidden="true"></canvas>
   <div id="overlayFrostLayer" aria-hidden="true"></div>
   <div id="loading">生成唯一解題目中…</div>
   <div id="winOverlay">
@@ -5142,6 +5249,7 @@ function applySettings() {
   document.body.classList.toggle("no-pattern", !settings.pattern);
   document.body.classList.toggle("zen", !!settings.zen);
   document.body.classList.toggle("test-mode-on", !!settings.testMode);
+  if (typeof syncNewYearFireworks === "function") syncNewYearFireworks();
   if (typeof updateHearts === "function") updateHearts();
   document.querySelectorAll(".toggle[data-setting]").forEach(btn => {
     const on = !!settings[btn.dataset.setting];
@@ -5604,6 +5712,7 @@ const openOverlays = new Set(); // 開著的彈窗：body.overlay-open 暫停底
 function syncOverlayOpenClass() {
   document.body.classList.toggle("overlay-open", openOverlays.size > 0);
   syncOverlayFrost();
+  if (typeof syncNewYearFireworks === "function") syncNewYearFireworks();
 }
 function beginOverlayPerf(el) {
   if (!el) return;
@@ -7315,6 +7424,117 @@ function initChristmasSnow() {
     layer.appendChild(f);
   }
 }
+// ---- 跨年首頁煙火（2026-12-31 使用者指定）----
+// canvas 粒子：升空火箭＋爆開拖尾＋重力；背景層不擋操作。
+// 只在首頁、活動期間（12/31–1/1，測試模式可預覽）跑 rAF；
+// 進遊戲／開彈窗／切背景分頁／reduced-motion 一律停。
+const FW = { raf: 0, rockets: [], parts: [], lastLaunch: 0, nextGap: 500, w: 0, h: 0 };
+const FW_PALETTES = [
+  ["#ff9f1a", "#ffc93c", "#ffe29a"], ["#ff4d8d", "#ff7eb0", "#ffb3cd"],
+  ["#1e9df0", "#4db8ff", "#9fdcff"], ["#12c48b", "#3fe0ae", "#a7f3d0"],
+  ["#8b5cf6", "#b18cff", "#d9ccff"], ["#ff5964", "#ff8a7a", "#ffc4a3"]
+];
+function fireworksActive() {
+  return newYearInfo().active || !!(typeof settings !== "undefined" && settings.testMode);
+}
+function fireworksShouldRun() {
+  return fireworksActive() && document.body.classList.contains("home-mode") &&
+    !document.body.classList.contains("overlay-open") && !document.hidden &&
+    !prefersReducedMotion();
+}
+function syncNewYearFireworks() {
+  const active = fireworksActive();
+  document.body.classList.toggle("new-year", active);
+  if (fireworksShouldRun()) startFireworks(); else stopFireworks();
+}
+function fwResize() {
+  const cv = document.getElementById("fireworksCanvas");
+  if (!cv) return null;
+  const phone = cv.parentElement;
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+  FW.w = phone.clientWidth || 390; FW.h = phone.clientHeight || 800;
+  const W = Math.round(FW.w * dpr), H = Math.round(FW.h * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const ctx = cv.getContext("2d");
+  if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+function fwLaunch(now) {
+  if (FW.rockets.length >= 4 || FW.parts.length > 340) return;
+  const pal = FW_PALETTES[(Math.random() * FW_PALETTES.length) | 0];
+  FW.rockets.push({
+    x: FW.w * (0.08 + Math.random() * 0.84), y: FW.h + 6,
+    vx: (Math.random() - .5) * 36, vy: -(FW.h * (0.62 + Math.random() * 0.22)),
+    targetY: FW.h * (0.06 + Math.random() * 0.34), pal
+  });
+  FW.lastLaunch = now; FW.nextGap = 420 + Math.random() * 480;
+}
+function fwBurst(r) {
+  const n = 72 + ((Math.random() * 26) | 0);
+  for (let i = 0; i < n && FW.parts.length < 420; i++) {
+    const a = (i / n) * Math.PI * 2 + Math.random() * .12;
+    const sp = 95 + Math.random() * 175;
+    FW.parts.push({ x: r.x, y: r.y, px: r.x, py: r.y,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: 0, ttl: 1.6 + Math.random() * .9,
+      color: r.pal[(Math.random() * r.pal.length) | 0],
+      size: 2.3 + Math.random() * 1.9, tw: Math.random() * 6.28 });
+  }
+}
+function fwFrame(now) {
+  FW.raf = 0;
+  if (!fireworksShouldRun()) { stopFireworks(); return; }
+  const ctx = fwResize();
+  if (!ctx) return;
+  const dt = Math.min(.033, Math.max(.001, (now - (FW.prev || now)) / 1000));
+  FW.prev = now;
+  ctx.clearRect(0, 0, FW.w, FW.h);
+  if (FW.salvo > 0) { FW.salvo--; fwLaunch(now); FW.nextGap = 260; }
+  else if (now - FW.lastLaunch > FW.nextGap) fwLaunch(now);
+  ctx.lineCap = "round";
+  FW.rockets = FW.rockets.filter(r => {
+    r.x += r.vx * dt; r.y += r.vy * dt; r.vy += FW.h * .28 * dt;
+    ctx.strokeStyle = r.pal[0]; ctx.globalAlpha = .95; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.moveTo(r.x - r.vx * .05, r.y + 26); ctx.lineTo(r.x, r.y); ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(r.x, r.y, 2.6, 0, 6.283); ctx.fill();
+    if (r.y <= r.targetY || r.vy > -40) { fwBurst(r); return false; }
+    return true;
+  });
+  FW.parts = FW.parts.filter(p => {
+    p.life += dt;
+    if (p.life >= p.ttl) return false;
+    p.px = p.x; p.py = p.y;
+    p.vx *= (1 - .55 * dt); p.vy = p.vy * (1 - .55 * dt) + 92 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const fade = Math.min(1, (1 - p.life / p.ttl) * 1.6);
+    const flick = .82 + .18 * Math.sin(now / 70 + p.tw);
+    const tx = p.x - p.vx * .055, ty = p.y - p.vy * .055;
+    ctx.strokeStyle = p.color;
+    ctx.globalAlpha = Math.max(0, fade * flick * .34);
+    ctx.lineWidth = p.size * 2.6;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ctx.globalAlpha = Math.max(0, fade * flick);
+    ctx.lineWidth = p.size;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(p.x, p.y); ctx.stroke();
+    return true;
+  });
+  ctx.globalAlpha = 1;
+  FW.raf = requestAnimationFrame(fwFrame);
+}
+function startFireworks() {
+  if (FW.raf || !fireworksShouldRun()) return;
+  FW.prev = 0; FW.lastLaunch = 0; FW.nextGap = 0; FW.salvo = 3;
+  FW.raf = requestAnimationFrame(fwFrame);
+}
+function stopFireworks() {
+  if (FW.raf) cancelAnimationFrame(FW.raf);
+  FW.raf = 0; FW.rockets = []; FW.parts = [];
+  const cv = document.getElementById("fireworksCanvas");
+  if (cv) { const ctx = cv.getContext("2d"); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); }
+}
+window.__siroFireworks = { running: () => !!FW.raf,
+  particles: () => FW.parts.length + FW.rockets.length, sync: syncNewYearFireworks };
 function loadProfile() {
   try {
     const p = readSectionV2("profile", PROFILE_KEY);
@@ -7660,6 +7880,21 @@ function renderProfileSections() {
     return `<div class="ach-row${done ? " done" : " locked"}"><span>${a.icon} ${a.name}</span><span>${a.desc}${done ? " ✅" : ""}</span></div>`;
   }).join("");
 }
+
+// 跑馬燈文字守衛：updateDailyUI 每秒跑，文字沒變不要重寫 DOM，
+// 否則跑馬燈結構被拆掉、動畫每秒重啟（2026-12-31）。
+function setMqText(el, text) {
+  if (!el) return;
+  const intact = el._mqSig === text && el.querySelector(":scope > .mq-line");
+  if (!intact && el.textContent !== text) el.textContent = text;
+  else if (!intact && el._mqSig !== text) el.textContent = text;
+}
+function setMqHTML(el, html) {
+  if (!el) return;
+  const sig = html.split(/<br\s*\/?>/i).join("\n");
+  const intact = el._mqSig === sig && el.querySelector(":scope > .mq-line");
+  if (!intact) el.innerHTML = html;
+}
 function updateDailyUI() {
   renderOutfit();
   const btn = document.getElementById("homeDailyBtn");
@@ -7678,18 +7913,18 @@ function updateDailyUI() {
   const size = dailyPuzzleForDate(today).regions.length;
   const startEl = document.querySelector('[data-home-start="daily"]');
   if (rec) {
-    if (meta) meta.textContent = `✅ ${dateLabel} 已完成`;
-    if (desc) desc.innerHTML = `成績 ${formatTime(rec.elapsedMs || 0)} · ${rec.score || 0} 分<br>🔥 連勝 ${streak} 天`;
+    setMqText(meta, `✅ ${dateLabel} 已完成`);
+    setMqHTML(desc, `成績 ${formatTime(rec.elapsedMs || 0)} · ${rec.score || 0} 分<br>🔥 連勝 ${streak} 天`);
     if (startEl) startEl.textContent = "▶ 查看";
 
   } else if (playMode === "daily" && dailyDate === today && !gameWon) {
-    if (meta) meta.textContent = `📅 ${dateLabel} 進行中`;
-    if (desc) desc.innerHTML = `${size}×${size} 每日一題<br>${xmHint || "點開始繼續這一題"}`;
+    setMqText(meta, `📅 ${dateLabel} 進行中`);
+    setMqHTML(desc, `${size}×${size} 每日一題<br>${xmHint || "點開始繼續這一題"}`);
     if (startEl) startEl.textContent = "▶ 繼續";
 
   } else {
-    if (meta) meta.textContent = streak > 0 ? `🔥 連勝 ${streak} 天` : `📅 ${dateLabel} 今日一題`;
-    if (desc) desc.innerHTML = `${size}×${size} 每日一題<br>${xmHint || (streak > 0 ? "今天完成延續連勝" : "完成累積連勝")}`;
+    setMqText(meta, streak > 0 ? `🔥 連勝 ${streak} 天` : `📅 ${dateLabel} 今日一題`);
+    setMqHTML(desc, `${size}×${size} 每日一題<br>${xmHint || (streak > 0 ? "今天完成延續連勝" : "完成累積連勝")}`);
     if (startEl) startEl.textContent = "▶ 開始";
 
   }
@@ -7697,12 +7932,12 @@ function updateDailyUI() {
   if (qm) {
     let best = 0;
     try { best = Math.max(readQuickV2().best || 0, loadProfile().quickBestCount || 0); } catch (e) {}
-    qm.textContent = best > 0 ? `🏆 最佳 ${best} 題` : "60 秒挑戰";
+    setMqText(qm, best > 0 ? `🏆 最佳 ${best} 題` : "60 秒挑戰");
   }
   { const dl = readDoubleLevelV2();
     const dsz = doubleSizeForLevel(dl);
     const dm = document.querySelector('[data-home-mode-meta="double"]');
-    if (dm) dm.textContent = `第 ${dl} 關 · ${dsz}×${dsz}`; }
+    setMqText(dm, `第 ${dl} 關 · ${dsz}×${dsz}`); }
   // 一般模式進行中時，首頁對應尺寸顯示「繼續」
   for (const g of ["easy", "hard"]) {
     const b = document.getElementById(g === "easy" ? "homeEasyBtn" : "homeHardBtn");
@@ -7714,10 +7949,11 @@ function updateDailyUI() {
     const typeTag = slot.type === "gold" ? "✨Gold " : slot.type === "hard" ? "🔥極難 " : "";
     const cont = playMode === "normal" && modeGroup === g && regions.length && !gameWon;
     const meta2 = document.querySelector(`[data-home-mode-meta="${g}"]`);
-    if (meta2) meta2.textContent =
-      `${cont ? "▶ 繼續 " : ""}第 ${lv} 關 · ${typeTag}${digitN}×${digitN}`;
+    setMqText(meta2,
+      `${cont ? "▶ 繼續 " : ""}第 ${lv} 關 · ${typeTag}${digitN}×${digitN}`);
   }
   updateContinueBtn();
+  if (typeof refreshHomeMarquees === "function") refreshHomeMarquees();
 }
 // 首頁主入口：記住上次玩的模式，一按接著玩
 function rememberLastPlay(mode, group) {
@@ -7742,17 +7978,18 @@ function updateContinueBtn() {
     double: `🐱🐱 雙倍模式 · 第 ${readDoubleLevelV2()} 關`,
     quick: `⚡ 快速模式 · 60 秒挑戰`
   };
-  btn.innerHTML = `<b>▶ ${has ? "繼續遊玩" : "開始遊玩"}</b><span>${labels[mode]}</span>`;
+  const contHTML = `<b>▶ ${has ? "繼續遊玩" : "開始遊玩"}</b><span>${labels[mode]}</span>`;
+  if (btn._contSig !== contHTML) { btn._contSig = contHTML; btn.innerHTML = contHTML; }
 }
 function updateHomeModeLabels() {
   const es = g => { const lv = levels[g] || 1; const saveG = modeGroup; modeGroup = g; const sz = groupSize(lv); modeGroup = saveG; return `第 ${lv} 關 · ${sz}×${sz}`; };
   const em = document.querySelector('[data-home-mode-meta="easy"]');
-  if (em) em.textContent = es("easy");
+  setMqText(em, es("easy"));
   const hm = document.querySelector('[data-home-mode-meta="hard"]');
-  if (hm) hm.textContent = es("hard");
+  setMqText(hm, es("hard"));
   const dl = readDoubleLevelV2(), dsz = doubleSizeForLevel(dl);
   const dm = document.querySelector('[data-home-mode-meta="double"]');
-  if (dm) dm.textContent = `第 ${dl} 關 · ${dsz}×${dsz}`;
+  setMqText(dm, `第 ${dl} 關 · ${dsz}×${dsz}`);
 }
 function enterContinue() {
   const mode = continueTarget();
@@ -7849,6 +8086,7 @@ function goHome() {
   closeOverlayAnimated("winOverlay");
   if (typeof uiPerfPulse === "function") uiPerfPulse(950); // homeRise 期間停底層 blur
   document.body.classList.add("home-mode");
+  if (typeof syncNewYearFireworks === "function") syncNewYearFireworks();
   syncHomeModeFromLastPlay(true);
   // updateDailyUI 最後跑：它才有「▶ 繼續」與 Gold/極難標籤，
   // updateHomeModeLabels 的基本標籤若後跑會把這些覆寫掉（2026-12-30 夜間檢查）
@@ -7863,6 +8101,85 @@ function goHome() {
 // 詳情淡入；連點改目標保留速度（速度繼承）可中斷不跳，
 // reduced-motion 由 createSpring 直接到位。點未選卡先展開，
 // 點已選卡（或其開始鈕）才進遊戲；預設選中上次玩的模式。
+
+// ---- 過長文字跑馬燈（2026-12-31 使用者指定）----
+// 首頁模式卡 meta/desc（及繼續遊玩副標）單行文字過長時來回捲動：
+// 量測溢出才啟動、不溢出靜止；速度約 30px/s、兩端各停 1.1 秒、
+// 兩端漸隱遮罩（.mq-on）。只捲展開中的卡，收窄卡取消動畫省效能。
+// updateDailyUI 每秒重寫文字：以文字簽名比對，沒變不重建不重啟。
+// reduced-motion 不捲，改省略號（.mq-static）。
+function mqLinesOf(el) {
+  const built = el.querySelectorAll(":scope > .mq-line > .mq-inner");
+  if (built.length) return [...built].map(n => n.textContent);
+  return el.innerHTML.split(/<br\s*\/?>/i).map(part => {
+    const tmp = document.createElement("span"); tmp.innerHTML = part;
+    return tmp.textContent;
+  });
+}
+function mqBuild(el, lines) {
+  el.textContent = "";
+  lines.forEach(text => {
+    const line = document.createElement("span"); line.className = "mq-line";
+    const inner = document.createElement("span"); inner.className = "mq-inner";
+    inner.textContent = text; line.appendChild(inner); el.appendChild(line);
+  });
+  el._mqSig = lines.join("\n");
+}
+function mqMeasureLine(line, active) {
+  const inner = line.querySelector(".mq-inner"); if (!inner) return;
+  // 先卸下 mq-on 再量測：mq-on 帶左右內距補償（見 style.css），
+  // 帶著量會把補償算進溢出、越量越大。
+  const wasOn = line.classList.contains("mq-on");
+  if (wasOn) line.classList.remove("mq-on");
+  const overflow = Math.ceil(inner.scrollWidth - line.clientWidth);
+  if (wasOn) line.classList.add("mq-on");
+  const key = active + "|" + overflow + "|" + line.clientWidth;
+  if (line._mqKey === key) return; // 沒變不重啟（每秒 updateDailyUI）
+  line._mqKey = key;
+  if (line._mqAnim) { try { line._mqAnim.cancel(); } catch (e) {} line._mqAnim = null; }
+  line.classList.remove("mq-on", "mq-static");
+  inner.style.transform = "";
+  if (!active || overflow <= 2 || line.clientWidth <= 0) return;
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) {
+    line.classList.add("mq-static"); return;
+  }
+  if (typeof inner.animate !== "function") { line.classList.add("mq-static"); return; }
+  line.classList.add("mq-on");
+  // 內距補償：mq-on 的 inner 左右各 12px padding，頭字起點在遮罩
+  // 漸隱區（10px）之外、尾字終點同理，停頓時頭尾字完整不被吃；
+  // 捲動距離 = 溢出 + 兩側補償 24px。
+  const distance = overflow + 24;
+  const travel = Math.max(900, distance / 30 * 1000); // 約 30px/s 舒適速度
+  const pause = 1100, total = pause * 2 + travel * 2;
+  const p1 = pause / total, p2 = (pause + travel) / total, p3 = (pause * 2 + travel) / total;
+  line._mqAnim = inner.animate([
+    { transform: "translateX(0)", offset: 0 },
+    { transform: "translateX(0)", offset: p1 },
+    { transform: `translateX(${-distance}px)`, offset: p2 },
+    { transform: `translateX(${-distance}px)`, offset: p3 },
+    { transform: "translateX(0)", offset: 1 }
+  ], { duration: total, iterations: Infinity, easing: "ease-in-out" });
+}
+function refreshHomeMarquees() {
+  if (!document.body.classList.contains("home-mode")) return;
+  const targets = [...document.querySelectorAll(
+    ".home-mode-meta, .home-mode-desc, #homeContinueBtn > span")];
+  targets.forEach(el => {
+    const lines = mqLinesOf(el);
+    if (el._mqSig !== lines.join("\n") || !el.querySelector(":scope > .mq-line")) {
+      mqBuild(el, lines);
+    }
+    const card = el.closest(".home-mode-card");
+    const active = !card || card.classList.contains("selected");
+    el.querySelectorAll(":scope > .mq-line").forEach(line => mqMeasureLine(line, active));
+  });
+}
+let mqResizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(mqResizeTimer);
+  mqResizeTimer = setTimeout(refreshHomeMarquees, 180);
+});
+
 const HOME_MODES = ["easy", "hard", "double", "daily", "quick"];
 let homeModeSelected = "easy";
 let homeModeSpring = null;
@@ -7907,11 +8224,12 @@ function selectHomeMode(mode, instant) {
   if (!homeModeSpring) { // 首次同步直接到位，開機不播滑動
     homeModeSpring = createSpring({ from: idx, to: idx,
       stiffness: 320, damping: 21, precision: 0.002,
-      onUpdate: v => renderHomeModePicker(v) });
-    renderHomeModePicker(idx);
+      onUpdate: v => renderHomeModePicker(v),
+      onRest: () => refreshHomeMarquees() });
+    renderHomeModePicker(idx); refreshHomeMarquees();
     return;
   }
-  if (instant) { homeModeSpring.jump(idx); return; }
+  if (instant) { homeModeSpring.jump(idx); refreshHomeMarquees(); return; }
   homeModeSpring.setTarget(idx, { stiffness: 320, damping: 21 });
 }
 function syncHomeModeFromLastPlay(instant) {
@@ -7940,6 +8258,7 @@ function showGame() {
   showAnswer = false; // 每次從首頁進遊戲答案預覽重置關閉，只在遊戲內連點標題開啟
   hideSiroBubble();
   document.body.classList.remove("home-mode");
+  if (typeof syncNewYearFireworks === "function") syncNewYearFireworks();
   if (pausedElapsedMs !== null && !gameWon) {
     startTime = Date.now() - pausedElapsedMs;
     if (timerInterval) clearInterval(timerInterval);
@@ -11037,6 +11356,7 @@ if (savedGame) {
 try { if (!readQuickV2().penaltyV1) resetQuickStatsV2(); } catch(e) {}
 setupEvents();
 initChristmasSnow();
+syncNewYearFireworks();
 appBooted = true;
 goHome(); // 開啟先到首頁，選好模式再進遊戲（進度已自動存檔）
 maybeShowUiStyleChoice(); // 更新後一次性風格選擇（已選過永不再跳；恢復對局進度不受影響）
@@ -11046,11 +11366,12 @@ window.addEventListener("beforeunload", saveGame);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { saveGame(); stopBgm(); }
   else if (settings.music) startBgm();
+  syncNewYearFireworks();
 });
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2026.12.31-1";
+const APP_VERSION = "2026.12.31-7";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
