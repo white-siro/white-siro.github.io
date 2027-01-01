@@ -4533,6 +4533,58 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     background:var(--g-surface); border:1px solid var(--g-border);
     box-shadow:var(--g-shadow-sm); color:var(--g-ink);
   }
+  /* 快速/無限復盤彈窗（2027-01-01）：疊結算/詳細上，兩題盤面獨立捲動 */
+  #quickReviewOverlay { position:absolute; inset:0; z-index:56; display:none;
+    align-items:center; justify-content:center; padding:16px;
+    background:transparent !important;
+    -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+  #quickReviewOverlay .quick-review-card { display:flex; flex-direction:column;
+    overflow:hidden; height:min(90dvh,100%); max-height:90dvh; }
+  #quickReviewOverlay .quick-review-card h2 { flex:0 0 auto; }
+  #quickReviewOverlay .quick-review-scroll {
+    flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;
+    overscroll-behavior:contain; touch-action:pan-y;
+    -webkit-overflow-scrolling:touch; scrollbar-width:thin;
+    margin-left:-6px; margin-right:-6px; padding:6px;
+    contain:layout paint; overflow-anchor:none; }
+  #quickReviewOverlay #quickReviewClose { flex:0 0 auto; width:100%; margin-top:12px;
+    background:#ff9800; color:white; padding:10px; }
+  body.glass-theme:not(.dark) #quickReviewOverlay .quick-review-card {
+    background:var(--lg-sheen), linear-gradient(180deg, rgba(255,255,255,.95), rgba(238,247,254,.93)); }
+  body.glass-theme.dark #quickReviewOverlay .quick-review-card {
+    background:var(--lg-sheen), linear-gradient(180deg, rgba(44,66,94,.92), rgba(24,42,66,.90)); }
+  #quickResultOverlay #quickReviewBtn { flex:.72 1 0; width:auto; margin:0; white-space:nowrap; }
+  #quickResultOverlay .quick-result-actions { gap:8px; }
+  #quickResultOverlay .quick-result-actions button { white-space:nowrap; padding-left:6px; padding-right:6px; }
+  body.glass-theme #quickReviewBtn {
+    background:var(--g-surface); border:1px solid var(--g-border);
+    box-shadow:var(--g-shadow-sm); color:var(--g-ink); }
+  body.glass-theme:not(.dark) #quickReviewBtn {
+    background:var(--lg-sheen), linear-gradient(180deg, rgba(255,255,255,.93), rgba(246,251,255,.91));
+    border-color:rgba(168,205,240,.72);
+    box-shadow:0 4px 12px rgba(74,124,176,.10), var(--lg-rim); }
+  .qr-item { margin:4px 0 16px; }
+  .qr-head { font-weight:900; font-size:1rem; margin-bottom:2px; }
+  .qr-meta, .qr-legend, .qr-remain, .qr-empty { font-size:.82rem; font-weight:700; opacity:.85; line-height:1.6; }
+  .qr-board { display:grid; gap:3px; width:min(78vw,320px); aspect-ratio:1; margin:8px auto; }
+  .qr-cell { position:relative; border-radius:16%; aspect-ratio:1; min-height:0;
+    display:flex; align-items:center; justify-content:center; overflow:hidden;
+    font-weight:900; color:rgba(62,39,35,.55); }
+  .qr-cell img { width:92%; height:92%; object-fit:contain; pointer-events:none; }
+  .qr-cell.qr-answer img { opacity:.45; filter:grayscale(.25); }
+  .qr-cell.qr-answer { outline:3px dashed rgba(109,76,65,.75); outline-offset:-3px; }
+  .qr-cell.qr-wrongx { box-shadow:inset 0 0 0 3px #e53935; color:#e53935; }
+  .qr-cell.qr-bad { box-shadow:inset 0 0 0 3px #e53935; color:#e53935; }
+  .qr-cell.qr-auto { opacity:.45; }
+  .qr-order { position:absolute; right:2px; bottom:0; font-size:.68rem; line-height:1;
+    background:rgba(255,255,255,.88); color:#6d4c41; border-radius:999px;
+    min-width:1.15em; height:1.15em; display:flex; align-items:center; justify-content:center; }
+  #quickDetailList [data-qr-idx] { cursor:pointer; }
+  /* 復盤每題再玩一次：與盤面同寬置中、單行不換行；底色走 primary
+     （經典橘/玻璃藍/深色皆由既有 primary 規則決定，不另寫色） */
+  #quickReviewOverlay .qr-replay-btn { display:block; width:min(78vw,320px);
+    margin:10px auto 2px; padding:10px 12px; white-space:nowrap;
+    font-size:.95rem; font-weight:900; }
   body.glass-theme:not(.dark) #quickDetailBtn {
     background:var(--lg-sheen), linear-gradient(180deg, rgba(255,255,255,.93), rgba(246,251,255,.91));
     border-color:rgba(168,205,240,.72);
@@ -4880,6 +4932,7 @@ input, textarea { -webkit-user-select:text; user-select:text; }
       <div id="quickResultBody"></div>
       <div class="quick-result-actions">
         <button id="quickDetailBtn" aria-haspopup="dialog" aria-controls="quickDetailOverlay">詳細</button>
+        <button id="quickReviewBtn" aria-haspopup="dialog" aria-controls="quickReviewOverlay">🔍 復盤</button>
         <button id="quickAgainBtn">⚡ 再來一次</button>
         <button id="quickResultClose">完成</button>
       </div>
@@ -4890,6 +4943,14 @@ input, textarea { -webkit-user-select:text; user-select:text; }
       <h2 id="quickDetailTitle">📋 詳細</h2>
       <div class="quick-detail-scroll" id="quickDetailScroll"><div id="quickDetailList"></div></div>
       <button id="quickDetailClose">完成</button>
+    </div>
+  </div>
+
+  <div id="quickReviewOverlay" role="dialog" aria-modal="true" aria-labelledby="quickReviewTitle">
+    <div class="settings-card quick-review-card">
+      <h2 id="quickReviewTitle">🔍 復盤</h2>
+      <div class="quick-review-scroll" id="quickReviewScroll"><div id="quickReviewList"></div></div>
+      <button id="quickReviewClose">完成</button>
     </div>
   </div>
 
@@ -5239,6 +5300,31 @@ input, textarea { -webkit-user-select:text; user-select:text; }
     if (out.uiStyleChosen !== true) delete out.uiStyleChosen; // 非 true 一律視為未選，更新後彈窗選一次
     return out;
   }
+  // 復盤快照消毒：只留合法尺寸/長度的區域、答案、盤面與落子，壞掉就丟快照不丟成績
+  function sanitizeQuickSnap(x) {
+    if (!isObj(x)) return null;
+    var n = num(x.n);
+    if (![4, 5, 6].includes(n)) return null;
+    var out = { n: n,
+      sec: Number.isFinite(x.sec) && x.sec >= 0 ? x.sec : 0,
+      mistakes: num(x.mistakes) };
+    if (typeof x.regions === "string" && x.regions.length === n * n &&
+        /^[0-9a-f]+$/i.test(x.regions) &&
+        Array.isArray(x.solution) && x.solution.length === n &&
+        x.solution.every(function (c) { return Number.isInteger(c) && c >= 0 && c < n; })) {
+      out.regions = x.regions; out.solution = x.solution.slice();
+      if (typeof x.board === "string" && x.board.length === n * n && /^[0-4]+$/.test(x.board))
+        out.board = x.board;
+      if (Array.isArray(x.moves))
+        out.moves = x.moves.filter(function (m) { return Array.isArray(m) && m.length >= 3 &&
+          [0, 1].includes(m[0]) && Number.isInteger(m[1]) && Number.isInteger(m[2]) &&
+          m[1] >= 0 && m[1] < n && m[2] >= 0 && m[2] < n; })
+          .slice(0, 200).map(function (m) { return [m[0], m[1], m[2],
+            Number.isFinite(m[3]) && m[3] >= 0 ? Math.round(m[3]) : 0]; });
+    }
+    if (x.unfinished === true) out.unfinished = true;
+    return out;
+  }
   function sanitizeQuickRecord(r) {
     if (!isObj(r)) return null;
     var bySize = isObj(r.bySize) ? r.bySize : {};
@@ -5251,10 +5337,8 @@ input, textarea { -webkit-user-select:text; user-select:text; }
         ? { n: num(r.fastest.n), sec: r.fastest.sec } : null,
       date: typeof r.date === "string" ? r.date : "",
       records: (Array.isArray(r.records) ? r.records : [])
-        .filter(function (x) { return isObj(x); })
-        .map(function (x) { return { n: num(x.n),
-          sec: Number.isFinite(x.sec) && x.sec >= 0 ? x.sec : 0,
-          mistakes: num(x.mistakes) }; })
+        .map(sanitizeQuickSnap).filter(Boolean),
+      unfinished: sanitizeQuickSnap(r.unfinished)
     };
   }
   function sanitizeQuick(q, warnings) {
@@ -6542,11 +6626,11 @@ function closeOverlayAnimated(target) {
 const INSTANT_OVERLAY_BTNS = new Set([
   // 開啟
   "homeStatsBtn", "homeDressBtn", "profileBtn", "profileAchBtn",
-  "settingsBtn", "testBtn", "homeStreakBtn", "quickDetailBtn",
+  "settingsBtn", "testBtn", "homeStreakBtn", "quickDetailBtn", "quickReviewBtn",
   "restartBtn", "reviewBtn", "homeTutorialBtn", "testCustomBtn",
   // 關閉／離開視窗
   "statsClose", "dressClose", "profileClose", "achClose",
-  "settingsClose", "testClose", "dailyDoneClose", "quickDetailClose",
+  "settingsClose", "testClose", "dailyDoneClose", "quickDetailClose", "quickReviewClose",
   "quickResultClose", "quickAgainBtn", "streakContinue",
   "batchHelpClose", "reviewClose", "tutClose", "edClose",
   "restartNoBtn", "gameConfirmNoBtn", "exitNoBtn", "uiStyleConfirm",
@@ -6555,7 +6639,7 @@ const INSTANT_OVERLAY_BTNS = new Set([
 // 點背景關閉的彈窗 root：pointerdown 在背景本身立即關（背景不可捲）
 const INSTANT_BACKDROP_CLOSE = new Set([
   "tutorialOverlay", "dailyDoneOverlay", "dressOverlay", "statsOverlay",
-  "testOverlay", "achOverlay", "quickDetailOverlay", "profileOverlay",
+  "testOverlay", "achOverlay", "quickDetailOverlay", "quickReviewOverlay", "profileOverlay",
   "settingsOverlay", "exitOverlay"
 ]);
 let instantPointerId = null;   // 正在按住的即時鈕（防第二指誤觸疊窗）
@@ -6564,11 +6648,16 @@ if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("pointerdown", e => {
     if (e.isPrimary === false || instantPointerId !== null) return;
     if (e.button !== undefined && e.button !== 0) return; // 只主鍵/觸控
+    // 新的按下進來代表上一次的 click 已來過或不會來了（拖離放開）：
+    // 清掉過期攔截旗標，免得 80ms 內下一個普通按鈕的 click 被誤攔
+    // （2027-01-01 夜間守護 audit22 找到）。
+    instantSuppressClick = false;
     const t = e.target;
     let act = null;
     const btn = t && t.closest ? t.closest("button") : null;
     if (btn && !btn.disabled && typeof btn.onclick === "function" &&
-        (INSTANT_OVERLAY_BTNS.has(btn.id) || btn.classList.contains("overlay-x")))
+        (INSTANT_OVERLAY_BTNS.has(btn.id) || btn.classList.contains("overlay-x") ||
+         btn.classList.contains("qr-replay-btn")))
       act = () => btn.onclick.call(btn, e);
     else if (t && INSTANT_BACKDROP_CLOSE.has(t.id) &&
              t.style.display && t.style.display !== "none")
@@ -7580,6 +7669,7 @@ function quickPuzzle() {
     played.push(pick.key);
     writeQuickV2({ played });
   }
+  quickMode.currentPuzzle = { n: pick.n, regions: pick.regions, solution: [...pick.solution] };
   return { n: pick.n, regions: pick.regions, solution: pick.solution,
            label: `${quickMode.kind==="infinite"?"♾️ 無限模式":"⚡ 快速模式"} ${size}×${size}` };
 }
@@ -7621,17 +7711,167 @@ function readInfiniteBest() {
     return { best:num(v.best), attempts:num(v.attempts), totalCount:num(v.totalCount) };
   } catch(e) { return { best:0, attempts:0, totalCount:0 }; }
 }
+
+// 快速/無限復盤快照：區域字串+答案欄位+當時盤面（0空1貓2手動叉3自動叉4問號）
+// +落子順序，體積小（6x6 約 150B/題），存 bestRecord/lastRecord 也不膨脹。
+function quickSnapshot(extra) {
+  const cur = quickMode && quickMode.currentPuzzle;
+  if (!cur) return null;
+  return Object.assign({
+    n: cur.n, regions: cur.regions, solution: [...cur.solution],
+    board: board.map(row => row.join("")).join(""),
+    moves: moveLog.filter(m => m.t === "place" || m.t === "mistake")
+      .map(m => [m.t === "place" ? 1 : 0, m.r, m.c, Math.round(m.at || 0)])
+  }, extra || {});
+}
+let lastQuickReview = null; // {kind, fromTest, slowest, slowestIdx, unfinished, records}
+let reviewPractice = null; // 復盤重玩練習：{item,label,kind,fromTest,returnStack}，不寫任何真實紀錄
+function quickReviewBoardHtml(item) {
+  const n = item.n;
+  const ans = new Set(item.solution.map((c, r) => r + "," + c));
+  const order = {};
+  let seq = 0;
+  (item.moves || []).forEach(m => { if (m[0] === 1) order[m[1] + "," + m[2]] = ++seq; });
+  const bad = new Set((item.moves || []).filter(m => m[0] === 0).map(m => m[1] + "," + m[2]));
+  const img = document.getElementById("siroImg");
+  const src = img ? img.src : "";
+  let cells = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const reg = parseInt(item.regions[r * n + c], 16) || 0;
+    const col = COLORS[reg % COLORS.length];
+    const st = item.board ? Number(item.board[r * n + c] || 0) : 0;
+    const isAns = ans.has(r + "," + c);
+    let inner = "", cls = "";
+    if (item.unfinished) {
+      if (st === 1) inner = `<img src="${src}" alt="">`;
+      else if (isAns) { cls = " qr-answer"; inner = `<img src="${src}" alt="">`; }
+      else if (st === 2) { cls = " qr-x"; inner = "✕"; }
+      else if (st === 3) { cls = " qr-auto"; inner = "✕"; }
+      else if (st === 4) { cls = " qr-q"; inner = "?"; }
+      if (st === 2 && isAns) cls += " qr-wrongx";
+    } else {
+      if (isAns) inner = `<img src="${src}" alt="">` +
+        (order[r + "," + c] ? `<b class="qr-order">${order[r + "," + c]}</b>` : "");
+      else if (bad.has(r + "," + c)) { cls = " qr-bad"; inner = "✕"; }
+    }
+    cells += `<div class="qr-cell${cls}" style="background:${col}">${inner}</div>`;
+  }
+  return `<div class="qr-board" style="grid-template-columns:repeat(${n},1fr)">${cells}</div>`;
+}
+function quickReviewItemHtml(title, item, emptyText) {
+  if (!item) return `<div class="qr-item"><div class="qr-head">${title}</div><div class="qr-empty">${emptyText}</div></div>`;
+  if (!item.regions || !item.solution)
+    return `<div class="qr-item"><div class="qr-head">${title} · ${item.n}×${item.n} · ${item.sec.toFixed(1)} 秒</div><div class="qr-empty">這題是舊紀錄，沒有保存盤面，下次玩就會有了。</div></div>`;
+  const placed = item.board ? [...item.board].filter(ch => ch === "1").length : item.n;
+  const meta = item.unfinished
+    ? `${item.n}×${item.n} · 已花 ${item.sec.toFixed(1)} 秒 · 失誤 ${item.mistakes} 次 · 已放 ${placed}/${item.n} 隻，還差 ${item.n - placed} 隻`
+    : `${item.n}×${item.n} · ${item.sec.toFixed(1)} 秒 · 失誤 ${item.mistakes} 次${item.mistakes ? "" : " ✨零失誤"}`;
+  const legend = item.unfinished
+    ? "實心貓＝你已放好 · 半透明貓＝還沒放的答案 · 紅框叉＝叉打在答案上"
+    : "貓上數字＝你放貓的順序 · 紅叉＝失誤位置";
+  const remain = item.unfinished
+    ? item.solution.map((c, r) => [r, c]).filter(([r, c]) =>
+        !item.board || item.board[r * item.n + c] !== "1")
+        .map(([r, c]) => `第${r + 1}列第${c + 1}欄`).join("、")
+    : "";
+  // 每題各一顆再玩一次（兩題並列時分得清重玩哪題）；盤面資料放 dataset，
+  // 按下即開由全域 instant handler 依 .qr-replay-btn 觸發 onclick。
+  const replayBtn = `<button type="button" class="primary qr-replay-btn" data-qr-replay="1"
+    data-n="${item.n}" data-regions="${item.regions}" data-solution="${item.solution.join(",")}"
+    data-sec="${item.sec}" data-mistakes="${item.mistakes}" data-unfinished="${item.unfinished ? 1 : 0}"
+    data-label="${encodeURIComponent(title)}">▶ 再玩一次</button>`;
+  return `<div class="qr-item"><div class="qr-head">${title}</div>
+    <div class="qr-meta">${meta}</div>${quickReviewBoardHtml(item)}
+    <div class="qr-legend">${legend}</div>
+    ${remain ? `<div class="qr-remain">還沒放的答案：${remain}</div>` : ""}${replayBtn}</div>`;
+}
+function openQuickReview(items, title) {
+  document.getElementById("quickReviewTitle").textContent = title;
+  document.getElementById("quickReviewList").innerHTML = items.join("");
+  document.querySelectorAll("#quickReviewList .qr-replay-btn").forEach(btn => {
+    btn.onclick = () => startQuickReviewPractice({
+      n: Number(btn.dataset.n), regions: btn.dataset.regions,
+      solution: btn.dataset.solution.split(",").map(Number),
+      sec: Number(btn.dataset.sec) || 0, mistakes: Number(btn.dataset.mistakes) || 0,
+      unfinished: btn.dataset.unfinished === "1"
+    }, decodeURIComponent(btn.dataset.label || "復盤題目"));
+  });
+  const scroll = document.getElementById("quickReviewScroll");
+  if (scroll) scroll.scrollTop = 0;
+  openOverlay("quickReviewOverlay");
+  playSound('click'); vibrate(8);
+}
+// ---- 復盤再玩一次：同一題空白盤面練習，不計任何紀錄 ----
+// 沿用測試題隔離（playMode="test"：不存檔、不入帳星星/成就/關卡、
+// quickMode 已結束所以失誤/提示不扣快速時間、played 不寫入），
+// 只客製標籤與返回路徑：完成結算「回復盤」或返回鍵回原彈窗堆疊，
+// 首頁鈕回首頁。returnStack 記下進入時疊著的結算/詳細/復盤。
+function applyReviewPracticeChrome() {
+  if (!reviewPractice) return;
+  document.body.classList.add("review-practice");
+  document.getElementById("levelInfo").textContent = `🔍 復盤練習 · ${N}×${N}`;
+  document.getElementById("status").textContent =
+    `▶ ${reviewPractice.label}：空白盤面重玩，練習不計紀錄 · 雙擊放貓`;
+  document.getElementById("nextBtn").textContent = "🔍 回復盤";
+  document.getElementById("shareResultBtn").style.display = "none";
+  document.getElementById("winHomeBtn").style.gridColumn = "1 / -1";
+}
+function startQuickReviewPractice(item, label) {
+  if (!item || !item.regions || !Array.isArray(item.solution) ||
+      item.solution.length !== item.n) return;
+  const shown = id => { const el = document.getElementById(id);
+    return el && ["flex", "block"].includes(el.style.display) &&
+      !el.classList.contains("overlay-exiting"); };
+  reviewPractice = {
+    item: { n: item.n, regions: item.regions, solution: [...item.solution],
+      sec: item.sec || 0, mistakes: item.mistakes || 0, unfinished: !!item.unfinished },
+    label: label || "復盤題目",
+    kind: lastQuickReview ? lastQuickReview.kind : null,
+    fromTest: !!(lastQuickReview && lastQuickReview.fromTest),
+    returnStack: ["quickResultOverlay", "quickDetailOverlay", "quickReviewOverlay"]
+      .filter(shown)
+  };
+  ["quickReviewOverlay", "quickDetailOverlay", "quickResultOverlay"]
+    .forEach(id => closeOverlayAnimated(id));
+  enterTestPuzzle({ n: item.n, regions: item.regions, solution: [...item.solution],
+    label: `復盤練習 · ${item.n}×${item.n}` });
+  applyReviewPracticeChrome();
+  playSound('click'); vibrate(10);
+}
+function returnToQuickReview() {
+  if (!reviewPractice) return false;
+  const stack = reviewPractice.returnStack && reviewPractice.returnStack.length
+    ? reviewPractice.returnStack : ["quickResultOverlay", "quickReviewOverlay"];
+  reviewPractice = null;
+  document.body.classList.remove("review-practice");
+  closeOverlayAnimated("winOverlay");
+  exitTest(); goHome();
+  stack.forEach(id => openOverlay(id));
+  playSound('click'); vibrate(8);
+  return true;
+}
+function exitReviewPracticeHome() {
+  if (!reviewPractice) return false;
+  reviewPractice = null;
+  document.body.classList.remove("review-practice");
+  goHome();
+  return true;
+}
 function endQuickMode() {
   if (!quickMode) return;
   clearInterval(quickMode.timer);
   const count = quickMode.count, fromTest = quickMode.fromTest, records = quickMode.records, kind = quickMode.kind, hints = quickMode.hints || 0;
+  // 時間到未解完的當前題：離開盤面前先快照（含已放貓/叉）
+  const unfinished = !gameWon ? quickSnapshot({
+    sec: Math.max(0, (Date.now() - quickMode.puzzleStart) / 1000),
+    mistakes, unfinished: true }) : null;
   quickMode = null;
   document.body.classList.remove("quick-mode"); restoreTimerLabel();
   playSound('win'); vibrate([30,40,30,40,60]);
   exitTest(); goHome();
-  showQuickResult(count, records, fromTest, kind, hints);
+  showQuickResult(count, records, fromTest, kind, hints, unfinished);
 }
-function showQuickResult(count, records, fromTest, kind, hints) {
+function showQuickResult(count, records, fromTest, kind, hints, unfinished) {
   const infinite = kind === "infinite";
   const bySize = { 4: 0, 5: 0, 6: 0 };
   let totalMistakes = 0, fastest = null, slowest = null, cleanCount = 0;
@@ -7672,7 +7912,7 @@ function showQuickResult(count, records, fromTest, kind, hints) {
       }
       q.attempts += 1;
       q.totalCount += count;
-      const rec = { count, avg, totalMistakes, bySize, records,
+      const rec = { count, avg, totalMistakes, bySize, records, unfinished: unfinished || null,
           fastest: fastest ? { n: fastest.n, sec: fastest.sec } : null,
           date: new Date().toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" }) };
       q.lastRecord = rec;
@@ -7739,8 +7979,30 @@ function showQuickResult(count, records, fromTest, kind, hints) {
   const detailBtn = document.getElementById("quickDetailBtn");
   document.getElementById("quickDetailList").innerHTML = records.length
     ? records.map((r, i) =>
-        `<div class="mission-row quick-detail-row${r.mistakes ? "" : " done"}"><span>第 ${i + 1} 題 · ${r.n}×${r.n}${r.mistakes ? "" : " ✨零失誤"}</span><b>${r.sec.toFixed(1)} 秒 · 失誤 ${r.mistakes} 次</b></div>`).join("")
+        `<div class="mission-row quick-detail-row${r.mistakes ? "" : " done"}" data-qr-idx="${i}" role="button" tabindex="0" title="點看復盤"><span>第 ${i + 1} 題 · ${r.n}×${r.n}${r.mistakes ? "" : " ✨零失誤"}</span><b>${r.sec.toFixed(1)} 秒 · 失誤 ${r.mistakes} 次 🔍</b></div>`).join("")
     : '<div class="mission-row"><span>這次沒有完成題目</span><b>再接再厲</b></div>';
+  document.querySelectorAll("#quickDetailList [data-qr-idx]").forEach(row => {
+    const open = () => { const i = Number(row.dataset.qrIdx);
+      openQuickReview([quickReviewItemHtml(`第 ${i + 1} 題`, records[i], "")],
+        infinite ? "♾️ 無限模式復盤" : "⚡ 快速模式復盤"); };
+    row.onclick = open;
+    row.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+  });
+  // 復盤：最久已完成題 + 時間到未解完的當前題（同題不重複秀盤面）
+  const slowestIdx = slowest ? records.indexOf(slowest) : -1;
+  lastQuickReview = { kind, fromTest: !!fromTest, slowest, slowestIdx, unfinished: unfinished || null, records };
+  document.getElementById("quickReviewBtn").onclick = () => {
+    const dup = slowest && unfinished && slowest.regions &&
+      slowest.regions === unfinished.regions;
+    openQuickReview([
+      quickReviewItemHtml(slowest ? `🐢 花最久的一題（第 ${slowestIdx + 1} 題）` : "🐢 花最久的一題",
+        slowest, "這次沒有完成題目，沒有最久題可復盤。"),
+      dup
+        ? `<div class="qr-item"><div class="qr-head">⏰ 時間到還沒解完的題</div><div class="qr-empty">跟上面是同一題，盤面就不重複秀了。</div></div>`
+        : quickReviewItemHtml("⏰ 時間到還沒解完的題", unfinished || null,
+            "這次時間到時剛好完成，沒有未解完的題。")
+    ], infinite ? "♾️ 無限模式復盤" : "⚡ 快速模式復盤");
+  };
   document.getElementById("quickDetailTitle").textContent =
     infinite ? "♾️ 無限模式詳細" : "⚡ 快速模式詳細";
   detailBtn.textContent = "詳細";
@@ -7966,6 +8228,8 @@ function startPuzzle(puz, restored = null) { advancedOnWin = false; moveLog = []
   document.getElementById("status").textContent = restored
     ? "已自動恢復上次進度 · 單擊切換叉叉 · 雙擊放貓"
     : "單擊切換叉叉 · 雙擊放貓 · 長按標記？";
+  // 復盤練習重來本關/生命用完重開也維持練習標籤與回復盤鈕
+  if (reviewPractice && playMode === "test") applyReviewPracticeChrome();
   saveGame();
   // 恢復到已完成盤面（例如上次放完最後一隻就關掉、存檔在通關判定前寫入）：
   // 立刻跑通關流程，否則會卡在 6/6 計時繼續跑、沒有通關彈窗。
@@ -8972,6 +9236,9 @@ function congratsText(w) {
   return `🎉 ${w.boardN || w.n}×${w.boardN || w.n} 第 ${w.level} 關 ${sec} 秒、${clean}、連擊 ${w.maxCombo}，${praise}`;
 }
 function goHome() {
+  // 復盤練習任何路徑回首頁都清狀態，不留殘留標籤到下一局
+  if (reviewPractice) { reviewPractice = null;
+    document.body.classList.remove("review-practice"); }
   // 雙倍回首頁保留 playMode="double"：改成 normal 會讓 saveGame 把雙倍盤面
   // 寫進一般模式存檔，且點簡單/困難會誤認成一般模式盤面或跳關。
   // 各模式入口（enterSize/enterDouble/每日/每週/快速）都會自己設定 playMode。
@@ -10436,6 +10703,7 @@ function fillWinGlassCard(wonStars, timeStr, catsPlaced) {
   const modeEl = document.getElementById("winModeLabel");
   if (!modeEl) return;
   modeEl.textContent =
+    reviewPractice ? `🔍 復盤練習 · ${N}×${N}` :
     playMode === "test" ? `🧪 測試 · ${N}×${N}` :
     playMode === "double" ? `🐱🐱 雙倍 · 第 ${Math.max(1, doubleLevel - 1)} 關 · ${N}×${N}` :
     playMode === "weekly" ? "📅 每週挑戰 · 10×10" :
@@ -10634,7 +10902,9 @@ function checkWin() {
     try {
       quickMode.count++;
       if (quickMode.kind === "infinite") quickMode.endsAt += 5000; // 通關 +5 秒
-      quickMode.records.push({ n: N, sec: (Date.now() - quickMode.puzzleStart) / 1000, mistakes });
+      quickMode.records.push(quickSnapshot({ n: N,
+        sec: (Date.now() - quickMode.puzzleStart) / 1000, mistakes }) ||
+        { n: N, sec: (Date.now() - quickMode.puzzleStart) / 1000, mistakes });
       playSound('win'); vibrate([20,30,20]);
       if (Date.now() < quickMode.endsAt) {
         enterTestPuzzle(quickPuzzle());
@@ -10692,6 +10962,8 @@ function checkWin() {
       winDaily.textContent = `練習完成 · 🔥 連勝 ${computeStreak(loadDailyData().records, taipeiDateKey())} 天（不重複計算）`;
     } else if (playMode === "weekly") {
       winDaily.textContent = "📅 本週挑戰完成！下週一換新題目";
+    } else if (reviewPractice) {
+      winDaily.textContent = `🔍 復盤練習完成 · 用時 ${timeStr} · 失誤 ${mistakes} 次（不計入紀錄）`;
     } else if (playMode === "test") {
       winDaily.textContent = "🧪 測試完成（不計入戰績與星星）";
     } else {
@@ -10712,10 +10984,11 @@ function checkWin() {
     if (Number.isFinite(profileStars)) wonStars = profileStars;
   }
   safeWinStep(() => {
-    document.getElementById("starCond").innerHTML =
-      `⭐ 過關 <b style="color:#43a047">✓</b>　` +
-      `⭐ 零失誤 <b style="color:${mistakes === 0 ? "#43a047" : "#e53935"}">${mistakes === 0 ? "✓" : "✗"}</b>　` +
-      `⭐ 不用提示 <b style="color:${hintsUsed === 0 ? "#43a047" : "#e53935"}">${hintsUsed === 0 ? "✓" : "✗"}</b>`;
+    document.getElementById("starCond").innerHTML = reviewPractice
+      ? `🔍 練習完成 · 用時 ${timeStr} · 失誤 ${mistakes} 次 · 不計入紀錄`
+      : `⭐ 過關 <b style="color:#43a047">✓</b>　` +
+        `⭐ 零失誤 <b style="color:${mistakes === 0 ? "#43a047" : "#e53935"}">${mistakes === 0 ? "✓" : "✗"}</b>　` +
+        `⭐ 不用提示 <b style="color:${hintsUsed === 0 ? "#43a047" : "#e53935"}">${hintsUsed === 0 ? "✓" : "✗"}</b>`;
     document.getElementById("winStars").innerHTML =
       [1,2,3].map(i => i <= wonStars
         ? `<span class="on">⭐</span>`
@@ -11916,8 +12189,10 @@ document.getElementById("resetDailyBtn").onclick = () => {
   showAchToast("🧪 今日每日挑戰已重製，可以重新挑戰");
 };
 document.getElementById("homeDailyBtn").onclick = () => homeCardTap("daily");
-document.getElementById("backBtn").onclick = () => { playSound('click'); vibrate(10); goHome(); };
-document.getElementById("winHomeBtn").onclick = () => { playSound('click'); vibrate(10); goHome(); };
+document.getElementById("backBtn").onclick = () => { playSound('click'); vibrate(10);
+  if (!exitReviewPracticeHome()) goHome(); };
+document.getElementById("winHomeBtn").onclick = () => { playSound('click'); vibrate(10);
+  if (!exitReviewPracticeHome()) goHome(); };
 const dailyDoneOverlay = document.getElementById("dailyDoneOverlay");
 document.getElementById("dailyDoneClose").onclick = () => {
   closeOverlayAnimated(dailyDoneOverlay); playSound('click'); vibrate(8);
@@ -12036,6 +12311,7 @@ document.getElementById("reviewPlay").onclick = e => {
     if (reviewIdx >= moveLog.length) { clearInterval(reviewTimer); reviewTimer = null; e.target.textContent = "▶ 播放"; } }, 650);
 };
 document.getElementById("nextBtn").onclick = () => { playSound('click'); vibrate(15);
+  if (reviewPractice) { returnToQuickReview(); return; } // 練習結算「回復盤」
   if (playMode === "test") { exitTest(); goHome(); openOverlay("testOverlay"); return; }
   if (playMode === "weekly") { goHome(); return; }
   if (playMode === "double") { enterDouble(); return; }
@@ -12265,6 +12541,12 @@ document.getElementById("quickDetailClose").onclick = () => {
 document.getElementById("quickDetailOverlay").addEventListener("click", e => {
   if (e.target.id === "quickDetailOverlay") closeOverlayAnimated(e.target);
 });
+document.getElementById("quickReviewClose").onclick = () => {
+  closeOverlayAnimated("quickReviewOverlay"); playSound('click'); vibrate(8);
+};
+document.getElementById("quickReviewOverlay").addEventListener("click", e => {
+  if (e.target.id === "quickReviewOverlay") closeOverlayAnimated(e.target);
+});
 document.getElementById("profileClose").onclick = () => {
   closeOverlayAnimated("profileOverlay"); playSound('click'); vibrate(8);
 };
@@ -12372,6 +12654,7 @@ const SCREEN_STACK = [
   { id: "tutorialOverlay" },
   { id: "editorOverlay" },          // 自訂題編輯器（測試區進入）
   { id: "batchHelpOverlay" },
+  { id: "quickReviewOverlay" }, // 復盤疊結算/詳細：返回先關復盤
   { id: "quickDetailOverlay" }, // 詳細疊結算：返回先關詳細
   { id: "quickResultOverlay" },
   { id: "streakOverlay", close: () => document.getElementById("streakContinue").click() }, // 返回=繼續
@@ -12387,12 +12670,14 @@ function handleBack() {
   for (const scr of SCREEN_STACK) {
     if (isShown(scr.id)) { (scr.close || (() => hideOverlay(scr.id)))(); return; }
   }
-  if (isShown("winOverlay")) {                                       // 過關視窗→首頁（測試→測試頁）
-    if (playMode === "test") { exitTest(); goHome(); openOverlay("testOverlay"); }
+  if (isShown("winOverlay")) {                                       // 過關視窗→首頁（測試→測試頁、復盤練習→回復盤）
+    if (reviewPractice) returnToQuickReview();
+    else if (playMode === "test") { exitTest(); goHome(); openOverlay("testOverlay"); }
     else goHome();
     return; }
-  if (!document.body.classList.contains("home-mode")) {              // 遊戲中→首頁（測試→測試頁）
-    if (playMode === "test") { exitTest(); goHome(); openOverlay("testOverlay"); }
+  if (!document.body.classList.contains("home-mode")) {              // 遊戲中→首頁（測試→測試頁、復盤練習→回復盤）
+    if (reviewPractice) returnToQuickReview();
+    else if (playMode === "test") { exitTest(); goHome(); openOverlay("testOverlay"); }
     else goHome();
     return; }
   openOverlay(exitOverlay);                                        // 首頁→問是否關閉
@@ -12549,7 +12834,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2027.01.01-7";
+const APP_VERSION = "2027.01.01-10";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
