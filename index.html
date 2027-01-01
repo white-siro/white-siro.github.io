@@ -4497,6 +4497,135 @@ input, textarea { -webkit-user-select:text; user-select:text; }
   }
   #snowLayer .flake { will-change: auto; }
 
+  /* 結算詳細彈窗（2027-01-01「詳細可以做成一個彈窗嗎」）：
+     獨立彈窗疊在結算上（z55 同成就頁，疊窗霧面壓暗下層、
+     外圍半透明保留輪廓、固定色面零 backdrop-filter）；
+     標題與完成鈕固定，逐題明細獨立捲動，題數再多不跑位。
+     開窗沿用 openOverlay 定版：從詳細按鈕果凍彈出約 640ms。
+     root 透明不自帶 scrim，避免與霧面層雙重壓暗（四外觀）。 */
+  #quickResultBody { flex:0 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  #quickDetailOverlay { position:absolute; inset:0; z-index:55; display:none;
+    align-items:center; justify-content:center; padding:16px;
+    background:transparent !important;
+    -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+  #quickDetailOverlay .quick-detail-card { display:flex; flex-direction:column;
+    overflow:hidden; height:min(88dvh,100%); max-height:88dvh; }
+  #quickDetailOverlay .quick-detail-card h2 { flex:0 0 auto; }
+  #quickDetailOverlay .quick-detail-scroll {
+    flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;
+    overscroll-behavior:contain; touch-action:pan-y;
+    -webkit-overflow-scrolling:touch; scrollbar-width:thin;
+    margin-left:-6px; margin-right:-6px; padding:6px;
+    contain:layout paint; overflow-anchor:none;
+  }
+  #quickDetailOverlay .quick-detail-row { font-size:.82rem; white-space:nowrap; }
+  #quickDetailOverlay .quick-detail-row:first-child { margin-top:2px; }
+  #quickDetailOverlay #quickDetailClose { flex:0 0 auto; width:100%; margin-top:12px;
+    background:#ff9800; color:white; padding:10px; }
+  body.glass-theme:not(.dark) #quickDetailOverlay .quick-detail-card {
+    background:var(--lg-sheen), linear-gradient(180deg, rgba(255,255,255,.95), rgba(238,247,254,.93));
+  }
+  body.glass-theme.dark #quickDetailOverlay .quick-detail-card {
+    background:var(--lg-sheen), linear-gradient(180deg, rgba(44,66,94,.92), rgba(24,42,66,.90));
+  }
+  #quickResultOverlay #quickDetailBtn { flex:.62 1 0; width:auto; margin:0; white-space:nowrap; }
+  body.glass-theme #quickDetailBtn {
+    background:var(--g-surface); border:1px solid var(--g-border);
+    box-shadow:var(--g-shadow-sm); color:var(--g-ink);
+  }
+  body.glass-theme:not(.dark) #quickDetailBtn {
+    background:var(--lg-sheen), linear-gradient(180deg, rgba(255,255,255,.93), rgba(246,251,255,.91));
+    border-color:rgba(168,205,240,.72);
+    box-shadow:0 4px 12px rgba(74,124,176,.10), var(--lg-rim);
+  }
+
+  /* ===== 批次畫面重新排版（2027-01-01，15x15 跑版）=====
+     根因：座標帶實際佔左24+下26px，render 只扣寬8px、高沒預留
+     面板，stack 被壓縮、框帶四邊不等寬、圓角弧心對不齊，
+     底部狀態/版本被擠出畫面。
+     新規格：座標帶收至 20px（數字鈕18+兩側各1），全額扣進
+     可用寬高（11-render.js 動態量測預留面板），棋盤在剩餘
+     空間最大化。互相交互的圓角同心：座標帶只在左/下，框的
+     四角偏移不等距，改橢圓半徑逐角推導，弧心與角落格子
+     弧心重合（一般：格 r → #board r+5 → 白框 r+8 對稱不變；
+     viewport 偏移左/下28、上/右8；stack 偏移左/下33、上/右13。
+     Gold：白框 r+13；viewport 33/13；stack 38/18）。
+     框選框偏移4、半徑 r+4 本就同心，不動。 */
+  body.batch-on .board-viewport { padding-left: 20px; padding-bottom: 20px; }
+  body.batch-on:not(.gold-mode) .board-stack .board-viewport {
+    border-radius:
+      calc(var(--cell-r, 8px) + 28px) calc(var(--cell-r, 8px) + 8px)
+      calc(var(--cell-r, 8px) + 8px) calc(var(--cell-r, 8px) + 28px)
+      / calc(var(--cell-r, 8px) + 8px) calc(var(--cell-r, 8px) + 8px)
+      calc(var(--cell-r, 8px) + 28px) calc(var(--cell-r, 8px) + 28px);
+  }
+  body.batch-on:not(.gold-mode) .board-stack {
+    border-radius:
+      calc(var(--cell-r, 8px) + 33px) calc(var(--cell-r, 8px) + 13px)
+      calc(var(--cell-r, 8px) + 13px) calc(var(--cell-r, 8px) + 33px)
+      / calc(var(--cell-r, 8px) + 13px) calc(var(--cell-r, 8px) + 13px)
+      calc(var(--cell-r, 8px) + 33px) calc(var(--cell-r, 8px) + 33px);
+  }
+  body.batch-on.gold-mode .board-stack .board-viewport {
+    border-radius:
+      calc(var(--cell-r, 8px) + 33px) calc(var(--cell-r, 8px) + 13px)
+      calc(var(--cell-r, 8px) + 13px) calc(var(--cell-r, 8px) + 33px)
+      / calc(var(--cell-r, 8px) + 13px) calc(var(--cell-r, 8px) + 13px)
+      calc(var(--cell-r, 8px) + 33px) calc(var(--cell-r, 8px) + 33px);
+  }
+  body.batch-on.gold-mode .board-stack {
+    border-radius:
+      calc(var(--cell-r, 8px) + 38px) calc(var(--cell-r, 8px) + 18px)
+      calc(var(--cell-r, 8px) + 18px) calc(var(--cell-r, 8px) + 38px)
+      / calc(var(--cell-r, 8px) + 18px) calc(var(--cell-r, 8px) + 18px)
+      calc(var(--cell-r, 8px) + 38px) calc(var(--cell-r, 8px) + 38px);
+  }
+  /* 選中數字鈕放大不超出20px座標帶、不壓框選框/格子 */
+  body.batch-on .gutter-btn.on { transform: scale(1.08); }
+  /* 批次不需要的列收起，高度還給棋盤：規則列、狀態列 */
+  body.batch-on .info-sub, body.batch-on .status { display: none !important; }
+  /* 批次面板與棋盤外框同寬對齊（左右各距邊5px），
+     面板半徑28 = 按鈕半徑20 + padding8，同心推導 */
+  body.batch-on #batchPanel {
+    align-self: stretch; margin: 6px 5px 0; padding: 8px;
+    border-radius: 28px; box-sizing: border-box;
+  }
+  body.batch-on #batchPanel .bp-row { margin: 0; gap: 8px; }
+  body.batch-on #batchPanel .bp-row:first-child {
+    font-size: .8rem; font-weight: 700; line-height: 20px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    justify-content: center; margin-bottom: 6px;
+  }
+  /* 按鈕等高40px、間距8px互不干涉：主鈕吃剩餘寬，
+     圖示鈕固定40x40正圓，不再大小不一互相擠壓 */
+  body.batch-on #batchPanel .bp-row:last-child button {
+    height: 40px; padding: 0; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center;
+  }
+  body.batch-on #batchPanel button.apply { flex: 1 1 auto; min-width: 0; padding: 0 12px; }
+  body.batch-on #batchPanel button:not(.apply) { flex: 0 0 40px; width: 40px; border-radius: 50%; }
+  body.batch-on .controls { margin-top: 8px; }
+
+  /* ===== 批次角落修正（2027-01-01）=====
+     根因：玻璃舊規則（5 class）把白框 border-radius 蓋成
+     0 0 r+8 r+8，上兩角方角露出直角背景；批次規則只有
+     4 class 壓不過。以下同特異性、後寫勝出，四角全圓角
+     同心（一般 r+8、Gold r+13）；stack overflow hidden 把
+     任何內層背景裁在灰色底框圓角內，不露直角。
+     數字泡泡往外移：灰帶總寬 25（座標帶20+stack padding
+     3.5+邊框1.5），泡泡18，外緣距灰框外緣 3px、內緣距
+     白框 4px，左/下對稱（JS 定位：左 left:-2px、下
+     top=格底+12px）；距紫色框選框 8px 不壓框。 */
+  body.batch-on.glass-theme:not(.gold-mode) .board-stack .board-wrap,
+  body.batch-on:not(.gold-mode) .board-stack .board-wrap {
+    border-radius: calc(var(--cell-r, 8px) + 8px);
+  }
+  body.batch-on.glass-theme.gold-mode .board-stack .board-wrap,
+  body.batch-on.gold-mode .board-stack .board-wrap {
+    border-radius: calc(var(--cell-r, 8px) + 13px);
+  }
+  body.batch-on .board-stack { overflow: hidden; }
+
 </style>
 </head>
 <body>
@@ -4750,9 +4879,17 @@ input, textarea { -webkit-user-select:text; user-select:text; }
       <h2>⚡ 快速模式結算</h2>
       <div id="quickResultBody"></div>
       <div class="quick-result-actions">
+        <button id="quickDetailBtn" aria-haspopup="dialog" aria-controls="quickDetailOverlay">詳細</button>
         <button id="quickAgainBtn">⚡ 再來一次</button>
         <button id="quickResultClose">完成</button>
       </div>
+    </div>
+  </div>
+  <div id="quickDetailOverlay" role="dialog" aria-modal="true" aria-labelledby="quickDetailTitle">
+    <div class="settings-card quick-detail-card">
+      <h2 id="quickDetailTitle">📋 詳細</h2>
+      <div class="quick-detail-scroll" id="quickDetailScroll"><div id="quickDetailList"></div></div>
+      <button id="quickDetailClose">完成</button>
     </div>
   </div>
 
@@ -6058,7 +6195,7 @@ function overlayCard(el) {
 const OVERLAY_FROST_Z = {
   settingsOverlay: 50, profileOverlay: 50, achOverlay: 55, statsOverlay: 50, uiStyleOverlay: 50,
   dressOverlay: 50, testOverlay: 50, batchHelpOverlay: 50,
-  quickResultOverlay: 50, streakOverlay: 50, dailyDoneOverlay: 55,
+  quickResultOverlay: 50, quickDetailOverlay: 55, streakOverlay: 50, dailyDoneOverlay: 55,
   editorOverlay: 60, tutorialOverlay: 60, exitOverlay: 90,
   restartConfirmOverlay: 90, gameConfirmOverlay: 95
 };
@@ -6252,9 +6389,21 @@ document.addEventListener("pointerdown", e => {
   if (r.width > 0 && r.width <= 180 && r.height <= 180)
     lastOverlaySource = { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, at: Date.now() };
 }, true);
+function currentOverlayScale(card) {
+  try {
+    const t = getComputedStyle(card).transform;
+    const m = t && t.match(/matrix\(([^)]+)\)/);
+    if (m) { const a = parseFloat(m[1].split(",")[0]); if (Number.isFinite(a)) return a; }
+  } catch (e) {}
+  return null;
+}
 function openOverlay(target, display = "flex") {
   const el = overlayEl(target);
   if (!el) return;
+  const card0 = overlayCard(el);
+  // 退場中途重開：先量目前縮放，進場從當前大小接續，不跳回起點
+  const wasExiting = el.classList.contains("overlay-exiting");
+  const resumeScale = (wasExiting && card0) ? currentOverlayScale(card0) : null;
   if (el._exitTimer) { clearTimeout(el._exitTimer); el._exitTimer = null; }
   el._exitToken = (el._exitToken || 0) + 1;
   el._overlayRestCb = null;
@@ -6268,30 +6417,41 @@ function openOverlay(target, display = "flex") {
   if (card) { card.style.opacity = ""; card.style.transform = ""; card.style.transformOrigin = ""; }
   el.style.display = display;
   openOverlays.add(el); syncOverlayOpenClass();
-  // 果凍進場（線上版 v43 款，白小白實機確認順暢）：卡片全程
-  // 不透明（不淡入＝無幽靈卡閃爍）、內容跟著一起彈出；
-  // WAAPI 執行，結束 cancel 清殘留（fill 不留）。
-  // v44 系統 morph（非等比/圓角收斂/內容延遲/壓暗漸入）已撤。
-  if (card && !prefersReducedMotion() && typeof card.animate === "function") {
+  // 記下開啟來源（按鈕中心＋起始縮放）：關閉時朝同一位置縮回，
+  // 開關共用同一條幾何路徑。無來源（結算等程式開啟）縮回卡片
+  // 中心偏上、幅度小。reduced-motion 也記，之後切換設定仍一致。
+  let origin = null;
+  if (card) {
     const cr = card.getBoundingClientRect();
     const src = (lastOverlaySource && Date.now() - lastOverlaySource.at < 1200)
       ? lastOverlaySource : null;
     const ox = src ? src.x - cr.left : cr.width / 2;
     const oy = src ? src.y - cr.top : cr.height * 0.42;
+    origin = { ox, oy, from: src ? 0.14 : 0.9 };
+    el._overlayOrigin = origin;
     card.style.transformOrigin = ox.toFixed(1) + "px " + oy.toFixed(1) + "px";
+  }
+  // 果凍進場（線上版 v43 款，白小白實機確認順暢）：卡片全程
+  // 不透明（不淡入＝無幽靈卡閃爍）、內容跟著一起彈出；
+  // WAAPI 執行，結束 cancel 清殘留（fill 不留）。
+  // v44 系統 morph（非等比/圓角收斂/內容延遲/壓暗漸入）已撤。
+  if (card && origin && !prefersReducedMotion() && typeof card.animate === "function") {
     // 合成層提示只在進場期間掛（結束即撤）：大卡縮放走合成器、
     // 不逐幀重繪內容；translateZ(0) 同理。緩起步曲線保留
     // 總時長 960÷1.5＝640ms（白小白：開啟速度快 1.5 倍、
     // 回彈太久）；回彈尾段由約 310ms 縮到約 190ms、少一次
     // 振盪，緩起步曲線保留順暢感。
     card.classList.add("overlay-opening-card");
-    const from = src ? 0.14 : 0.9;
+    const from = resumeScale !== null
+      ? Math.max(0.14, Math.min(1.02, resumeScale)) : origin.from;
+    const duration = resumeScale !== null
+      ? Math.max(260, Math.round(640 * (1 - from) / 0.86)) : 640;
     const anim = card.animate([
       { transform: `translateZ(0) scale(${from})`, offset: 0 },
       { transform: "translateZ(0) scale(1.035,0.97)", offset: 0.7 },
       { transform: "translateZ(0) scale(0.995,1.006)", offset: 0.88 },
       { transform: "translateZ(0) scale(1,1)", offset: 1 }
-    ], { duration: 640, easing: "cubic-bezier(.3,.85,.35,1)" });
+    ], { duration, easing: "cubic-bezier(.3,.85,.35,1)" });
     el._openAnim = anim;
     const done = () => {
       if (el._openAnim === anim) el._openAnim = null;
@@ -6303,25 +6463,141 @@ function openOverlay(target, display = "flex") {
     else anim.onfinish = done;
   }
 }
-function closeOverlayAnimated(target) {
-  const el = overlayEl(target);
-  if (!el) return;
-  // 關閉同幀撤除：display:none 與霧面同步消失，不留退場動畫幀。
-  el._exitToken = (el._exitToken || 0) + 1;
+function finishCloseOverlay(el, token) {
+  if (token !== undefined && el._exitToken !== token) return; // 已被重開接管
   if (el._exitTimer) { clearTimeout(el._exitTimer); el._exitTimer = null; }
-  el._overlayRestCb = null;
-  if (el._overlaySpring) el._overlaySpring.stop();
-  cancelExitAnim(el);
-  if (el._openAnim) { try { el._openAnim.cancel(); } catch (e) {} el._openAnim = null; }
+  if (el._exitAnim) { try { el._exitAnim.cancel(); } catch (e) {} el._exitAnim = null; }
   el.classList.remove("overlay-exiting", "overlay-animating");
   el.style.pointerEvents = "";
   el.style.opacity = "";
   const card = overlayCard(el);
   if (card) { card.classList.remove("overlay-opening-card"); card.style.opacity = ""; card.style.transform = ""; card.style.transformOrigin = ""; }
+  // 卡片與霧面同幀撤下：霧面在退場全程保持（openOverlays 未刪），
+  // 這裡刪掉才 sync，不留只有霧面或只有卡片的閃爍幀。
   el.style.display = "none";
   el._lastOverlayP = undefined;
   openOverlays.delete(el); syncOverlayOpenClass();
   forceEndOverlayPerf(el);
+}
+function closeOverlayAnimated(target) {
+  const el = overlayEl(target);
+  if (!el) return;
+  if (el.classList.contains("overlay-exiting")) return; // 連點不重播、不卡住
+  const shown = el.style.display && el.style.display !== "none";
+  el._overlayRestCb = null;
+  if (el._overlaySpring) el._overlaySpring.stop();
+  const card = overlayCard(el) || (el.id === "reviewOverlay" ? el : null);
+  // 關閉動畫（2027-01-01 白小白指定）：朝開啟按鈕位置縮回，
+  // 退場 300ms 約進場 640ms 的 47%（2027-01-01 白小白：關閉再快一點）、
+  // 先輕微果凍脹起再加速縮小（脹起段隨總時長等比縮短）；
+  // 全程不透明（淡出會留半透明幽靈卡）、只動 transform；
+  // 結束才撤除，WAAPI 不用 fill、finish 後 cancel 清殘留。
+  // 退場中 pointer-events:none（overlay-exiting），底層可操作、
+  // 返回鍵視為已關處理下一層；中途重開由 openOverlay 接續縮放。
+  if (!shown || !card || prefersReducedMotion() ||
+      typeof card.animate !== "function") {
+    el._exitToken = (el._exitToken || 0) + 1;
+    cancelExitAnim(el);
+    if (el._openAnim) { try { el._openAnim.cancel(); } catch (e) {} el._openAnim = null; }
+    finishCloseOverlay(el);
+    return;
+  }
+  const token = el._exitToken = (el._exitToken || 0) + 1;
+  const current = currentOverlayScale(card); // 進場中途關閉：從當前大小接續
+  if (el._openAnim) { try { el._openAnim.cancel(); } catch (e) {} el._openAnim = null; }
+  cancelExitAnim(el);
+  const origin = el._overlayOrigin || null;
+  if (origin) card.style.transformOrigin =
+    origin.ox.toFixed(1) + "px " + origin.oy.toFixed(1) + "px";
+  else {
+    const cr = card.getBoundingClientRect();
+    card.style.transformOrigin = (cr.width / 2).toFixed(1) + "px " +
+      (cr.height * 0.42).toFixed(1) + "px";
+  }
+  const to = origin ? origin.from : 0.9;
+  const start = current !== null ? Math.max(0.14, Math.min(1.04, current)) : 1;
+  el.classList.add("overlay-exiting");
+  el.style.pointerEvents = "none";
+  card.classList.add("overlay-opening-card"); // 合成層提示，結束即撤
+  const anim = card.animate([
+    { transform: `translateZ(0) scale(${start})`, offset: 0 },
+    { transform: "translateZ(0) scale(1.02,0.985)", offset: 0.16 },
+    { transform: `translateZ(0) scale(${to === 0.14 ? 0.45 : 0.94})`, offset: 0.58 },
+    { transform: `translateZ(0) scale(${to})`, offset: 1 }
+  ], { duration: 300, easing: "cubic-bezier(.5,0,.75,0)" });
+  el._exitAnim = anim;
+  const done = () => finishCloseOverlay(el, token);
+  if (anim.finished && anim.finished.then) anim.finished.then(done, done);
+  else anim.onfinish = done;
+  // 保險：WAAPI finished 若被吞，500ms 後仍保證撤除不卡透明層
+  el._exitTimer = setTimeout(done, 500);
+}
+// ---- 開/關跟手（2027-01-01 白小白錄影）：按壓彈簧在 pointerdown
+// 就跑、但開/關綁 click 要等放開，視窗慢一拍不跟手。開/關導覽鈕
+// 改 pointerdown 當下立即執行原 onclick（按壓回饋並行不阻塞），
+// 之後那次 click 攔下防重觸發。只限開/關視窗的導覽鈕：捲動區內
+// 的內容鈕（月曆補玩/每週/換裝/設定開關等）與破壞性確認（Yes/
+// 重製/匯入）維持 click，滑動捲動與拖離取消不被誤觸。鍵盤
+// Enter/Space 的 click（detail 0）不受影響照常觸發。
+const INSTANT_OVERLAY_BTNS = new Set([
+  // 開啟
+  "homeStatsBtn", "homeDressBtn", "profileBtn", "profileAchBtn",
+  "settingsBtn", "testBtn", "homeStreakBtn", "quickDetailBtn",
+  "restartBtn", "reviewBtn", "homeTutorialBtn", "testCustomBtn",
+  // 關閉／離開視窗
+  "statsClose", "dressClose", "profileClose", "achClose",
+  "settingsClose", "testClose", "dailyDoneClose", "quickDetailClose",
+  "quickResultClose", "quickAgainBtn", "streakContinue",
+  "batchHelpClose", "reviewClose", "tutClose", "edClose",
+  "restartNoBtn", "gameConfirmNoBtn", "exitNoBtn", "uiStyleConfirm",
+  "winHomeBtn", "nextBtn"
+]);
+// 點背景關閉的彈窗 root：pointerdown 在背景本身立即關（背景不可捲）
+const INSTANT_BACKDROP_CLOSE = new Set([
+  "tutorialOverlay", "dailyDoneOverlay", "dressOverlay", "statsOverlay",
+  "testOverlay", "achOverlay", "quickDetailOverlay", "profileOverlay",
+  "settingsOverlay", "exitOverlay"
+]);
+let instantPointerId = null;   // 正在按住的即時鈕（防第二指誤觸疊窗）
+let instantSuppressClick = false; // 已即時執行、待攔的那次 click
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("pointerdown", e => {
+    if (e.isPrimary === false || instantPointerId !== null) return;
+    if (e.button !== undefined && e.button !== 0) return; // 只主鍵/觸控
+    const t = e.target;
+    let act = null;
+    const btn = t && t.closest ? t.closest("button") : null;
+    if (btn && !btn.disabled && typeof btn.onclick === "function" &&
+        (INSTANT_OVERLAY_BTNS.has(btn.id) || btn.classList.contains("overlay-x")))
+      act = () => btn.onclick.call(btn, e);
+    else if (t && INSTANT_BACKDROP_CLOSE.has(t.id) &&
+             t.style.display && t.style.display !== "none")
+      act = () => closeOverlayAnimated(t);
+    if (!act) return;
+    instantPointerId = e.pointerId !== undefined ? e.pointerId : 1;
+    act(); // 按下當下開/關：與按壓彈簧同幀並行，不等放開
+    // 攔截旗標在執行後才立：handler 內同步的 .click()（如連勝叉叉
+    // 轉呼叫 streakContinue）是程式 click、detail 0，不可被攔。
+    instantSuppressClick = true;
+  }, true);
+  const instantRelease = e => {
+    if (instantPointerId === null) return;
+    if (e.pointerId !== undefined && e.pointerId !== instantPointerId) return;
+    instantPointerId = null;
+    // click 在 pointerup 後緊接著來；若沒來（拖離/取消）短延遲後解除，
+    // 長按再放開也攔得到、不會把下一次正常 click 誤攔。
+    setTimeout(() => { instantSuppressClick = false; }, 80);
+  };
+  window.addEventListener("pointerup", instantRelease, true);
+  window.addEventListener("pointercancel", instantRelease, true);
+  window.addEventListener("blur", () => {
+    instantPointerId = null; instantSuppressClick = false;
+  });
+  document.addEventListener("click", e => {
+    if (!instantSuppressClick || e.detail === 0) return; // 鍵盤/程式 click 放行
+    instantSuppressClick = false;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  }, true);
 }
 // FLIP 布局讓位：量舊位置 → 執行 mutate 改 DOM → 反向 transform → WAAPI 播回。
 // elements 可為元素陣列或回傳陣列的函式（mutate 會重建 DOM 時用 key 對應新舊）。
@@ -7287,6 +7563,8 @@ function quickPuzzle() {
   // 記錄玩過的題目（regions 字串），玩過的跳過；該尺寸全玩完才重置
   let played = [];
   played = readQuickV2().played || [];
+  // 測試模式只在記憶體避重複，不寫真實 played 紀錄
+  if (quickMode.fromTest) played = played.concat(quickMode.testPlayed || []);
   const playedSet = new Set(played);
   const candidates = QUICK_POOL[size].map(q =>
     ({ key: size + ":" + q.regions, n: size, regions: q.regions, solution: q.solution }));
@@ -7296,8 +7574,12 @@ function quickPuzzle() {
     fresh = candidates;
   }
   const pick = fresh[Math.floor(Math.random() * fresh.length)];
-  played.push(pick.key);
-  writeQuickV2({ played });
+  if (quickMode.fromTest) {
+    quickMode.testPlayed = (quickMode.testPlayed || []).concat(pick.key);
+  } else {
+    played.push(pick.key);
+    writeQuickV2({ played });
+  }
   return { n: pick.n, regions: pick.regions, solution: pick.solution,
            label: `${quickMode.kind==="infinite"?"♾️ 無限模式":"⚡ 快速模式"} ${size}×${size}` };
 }
@@ -7358,13 +7640,17 @@ function showQuickResult(count, records, fromTest, kind, hints) {
     if (!fastest || r.sec < fastest.sec) fastest = r;
     if (!slowest || r.sec > slowest.sec) slowest = r; });
   const avg = count ? (records.reduce((a, r) => a + r.sec, 0) / count) : 0;
-  let best = 0, infAttempts = 0;
+  let best = 0, infAttempts = 0, dispAttempts = 0, dispAvg = "0";
   if (infinite) {
     const inf = readInfiniteBest();
-    inf.attempts += 1; inf.totalCount += count;
-    if (count > inf.best) inf.best = count;
+    if (!fromTest) { // 測試模式不寫真實紀錄（否則成就回溯補發會誤解鎖）
+      inf.attempts += 1; inf.totalCount += count;
+      if (count > inf.best) inf.best = count;
+      try { localStorage.setItem("siro-infinite-v1", JSON.stringify(inf)); } catch(e) {}
+    }
     best = inf.best; infAttempts = inf.attempts;
-    try { localStorage.setItem("siro-infinite-v1", JSON.stringify(inf)); } catch(e) {}
+    dispAttempts = infAttempts;
+    dispAvg = infAttempts ? (inf.totalCount / infAttempts).toFixed(1) : "0";
     if (!fromTest) try { const p = loadProfile();
       if (count > (p.infiniteBestCount || 0)) p.infiniteBestCount = count;
       for (const a of ACHIEVEMENTS)
@@ -7376,21 +7662,25 @@ function showQuickResult(count, records, fromTest, kind, hints) {
   } else try {
     let q = readQuickV2();
     best = q.penaltyV1 ? (q.best || 0) : 0;
-    if (!q.penaltyV1) { // 失誤懲罰上線：舊成績與新規則不可比，重新計算
-      q = resetQuickStatsV2(); best = 0;
+    if (!fromTest) { // 測試模式不寫真實紀錄（否則成就回溯補發會誤解鎖）
+      if (!q.penaltyV1) { // 失誤懲罰上線：舊成績與新規則不可比，重新計算
+        q = resetQuickStatsV2(); best = 0;
+      }
+      if (!q.statsV2) { // 一次性校正平均計算範圍（見舊版註解）
+        q.attempts = q.totalCount > 0 ? Math.max(0, q.attempts - 1) : 0;
+        q.statsV2 = true;
+      }
+      q.attempts += 1;
+      q.totalCount += count;
+      const rec = { count, avg, totalMistakes, bySize, records,
+          fastest: fastest ? { n: fastest.n, sec: fastest.sec } : null,
+          date: new Date().toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" }) };
+      q.lastRecord = rec;
+      if (count >= best) { best = count; q.best = count; q.bestRecord = rec; }
+      writeQuickV2(q);
     }
-    if (!q.statsV2) { // 一次性校正平均計算範圍（見舊版註解）
-      q.attempts = q.totalCount > 0 ? Math.max(0, q.attempts - 1) : 0;
-      q.statsV2 = true;
-    }
-    q.attempts += 1;
-    q.totalCount += count;
-    const rec = { count, avg, totalMistakes, bySize, records,
-        fastest: fastest ? { n: fastest.n, sec: fastest.sec } : null,
-        date: new Date().toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" }) };
-    q.lastRecord = rec;
-    if (count >= best) { best = count; q.best = count; q.bestRecord = rec; }
-    writeQuickV2(q);
+    dispAttempts = q.attempts || 0;
+    dispAvg = q.attempts ? (q.totalCount / q.attempts).toFixed(1) : "0";
   } catch(e) {}
   if (!fromTest && !infinite) { // 快速成就：記錄最佳題數並檢查解鎖
     try { const p = loadProfile();
@@ -7436,8 +7726,8 @@ function showQuickResult(count, records, fromTest, kind, hints) {
        <div class="win-stat"><b>${best} 題</b><span>歷史最佳</span></div>
        <div class="win-stat"><b>${count ? avg.toFixed(1) + " 秒" : "--"}</b><span>平均每題</span></div>
        <div class="win-stat"><b>${totalMistakes} 次</b><span>總失誤</span></div>
-       <div class="win-stat"><b>${infinite ? infAttempts : (readQuickV2().attempts || 1)} 次</b><span>累計挑戰</span></div>
-       <div class="win-stat"><b>${infinite ? (infAttempts ? (readInfiniteBest().totalCount / infAttempts).toFixed(1) : "0") : (() => { const q = readQuickV2(); return q.attempts ? (q.totalCount / q.attempts).toFixed(1) : "0"; })()} 題</b><span>平均每次挑戰</span></div>
+       <div class="win-stat"><b>${dispAttempts} 次</b><span>累計挑戰</span></div>
+       <div class="win-stat"><b>${dispAvg} 題</b><span>平均每次挑戰</span></div>
      </div>
      <div class="win-progress quick-progress" aria-hidden="true"><i id="quickProgressFill" data-pct="${best ? Math.min(100, Math.round(count / Math.max(best, count) * 100)) : 0}"></i></div>
      <div class="quick-progress-label">本次 ${count} 題 · 歷史最佳 ${best} 題</div>
@@ -7445,6 +7735,21 @@ function showQuickResult(count, records, fromTest, kind, hints) {
      ${fastest ? `<div class="mission-row"><span>⚡ 最快一題</span><b>${fastest.n}×${fastest.n} · ${fastest.sec.toFixed(1)} 秒</b></div>` : ""}
      ${rows}
      <div class="quick-note" style="text-align:center;color:#8d6e63;font-size:.82rem;margin-top:10px">${infinite ? `♾️ 無限模式：起始 ${INFINITE_START_SEC} 秒 · 通關 +5 秒 · 失誤 -2 秒 · 提示 -1 秒（本次提示 ${hints||0} 次）` : "⚡ 新規則：失誤一次時間 -1 秒，快速模式成績已重新計算"}</div>`;
+  // 詳細彈窗：原本收起的逐題明細（第幾題/尺寸/秒數/失誤）疊在結算上
+  const detailBtn = document.getElementById("quickDetailBtn");
+  document.getElementById("quickDetailList").innerHTML = records.length
+    ? records.map((r, i) =>
+        `<div class="mission-row quick-detail-row${r.mistakes ? "" : " done"}"><span>第 ${i + 1} 題 · ${r.n}×${r.n}${r.mistakes ? "" : " ✨零失誤"}</span><b>${r.sec.toFixed(1)} 秒 · 失誤 ${r.mistakes} 次</b></div>`).join("")
+    : '<div class="mission-row"><span>這次沒有完成題目</span><b>再接再厲</b></div>';
+  document.getElementById("quickDetailTitle").textContent =
+    infinite ? "♾️ 無限模式詳細" : "⚡ 快速模式詳細";
+  detailBtn.textContent = "詳細";
+  detailBtn.onclick = () => {
+    const scroll = document.getElementById("quickDetailScroll");
+    if (scroll) scroll.scrollTop = 0;
+    openOverlay("quickDetailOverlay"); // 從詳細按鈕果凍彈出（既有定版）
+    playSound('click'); vibrate(8);
+  };
   const qf = document.getElementById("quickProgressFill");
   if (qf) requestAnimationFrame(() => requestAnimationFrame(() => { qf.style.width = qf.dataset.pct + "%"; }));
   const ov = document.getElementById("quickResultOverlay");
@@ -9625,7 +9930,7 @@ function positionBatchFrame() {
       const b = document.createElement("button");
       b.className = "gutter-btn" + (batchRows.has(r) ? " on" : "");
       b.textContent = r + 1;
-      b.style.left = "2px";
+      b.style.left = "-2px"; // 泡泡外緣距灰框外緣3px（左）
       b.style.top = (cr.top - vr.top + cr.height / 2 - 9) + "px";
       b.dataset.gutter = "row"; b.dataset.idx = r;
       rg.appendChild(b);
@@ -9635,7 +9940,7 @@ function positionBatchFrame() {
       const b = document.createElement("button");
       b.className = "gutter-btn" + (batchCols.has(c) ? " on" : "");
       b.textContent = c + 1;
-      b.style.top = (cr.bottom - vr.top + 4) + "px";
+      b.style.top = (cr.bottom - vr.top + (document.body.classList.contains("gold-mode") ? 17 : 12)) + "px"; // 泡泡外緣距灰框外緣3px（下，Gold框較厚+5）
       b.style.left = (cr.left - vr.left + cr.width / 2 - 9) + "px";
       b.dataset.gutter = "col"; b.dataset.idx = c;
       cg.appendChild(b);
@@ -10024,7 +10329,7 @@ function updateProfileBtn() {
 // ---- 每個彈出視窗左上角圓形叉叉（返回上一頁）----
 (function addOverlayX() {
   const ids = ["batchHelpOverlay","dailyDoneOverlay","dressOverlay","exitOverlay",
-    "profileOverlay","achOverlay","quickResultOverlay","settingsOverlay","statsOverlay",
+    "profileOverlay","achOverlay","quickResultOverlay","quickDetailOverlay","settingsOverlay","statsOverlay",
     "streakOverlay","testOverlay","tutorialOverlay"]; // 結算已有返回首頁鈕，不加叉叉
   for (const id of ids) {
     const ov = document.getElementById(id);
@@ -10268,6 +10573,8 @@ function scheduleWinShow(seq, isDailyToday, dailyDateSnapshot) {
   winWatchdogTimer = setTimeout(() => {
     winWatchdogTimer = null;
     if (seq !== winSeq || !gameWon || winShowState === "streak") return;
+    const wEl = document.getElementById("winOverlay");
+    if (wEl && wEl.classList.contains("overlay-exiting")) return; // 退場中不補跳
     if (!winOverlayVisible()) showWinOnce(seq);
   }, 1800);
 }
@@ -10282,6 +10589,9 @@ function invalidateWinShow() {
 // 只顯示結算，不重跑 checkWin，獎勵不會重複給。
 function ensureWinShown() {
   if (!gameWon || quickMode) return false;
+  // 結算退場動畫中（縮回中）不算卡死，不可自救重開
+  const wEl = document.getElementById("winOverlay");
+  if (wEl && wEl.classList.contains("overlay-exiting")) return false;
   if (winShowState === "streak") return false;
   if (winOverlayVisible()) return false;
   showWinOnce(winSeq);
@@ -10556,8 +10866,30 @@ function render() {
   // + stack(邊框3+padding7) + wrap padding6 + #board(邊線4+內距6) = 36；
   // Gold = phone10 + stack10 + wrap10 + #board(金線6+內距10) = 46。
   const frameW = document.body.classList.contains("gold-mode") ? 46 : 36;
-  const availW = (phone ? phone.clientWidth : window.innerWidth) - frameW - (batchMode ? 8 : 0);
-  const availH = (phone ? phone.clientHeight : window.innerHeight) - 277; // v32 邊框帶3→5px，上下多4px（273→277；其餘扣減維持原語意不啟用）
+  // 批次排版（2027-01-01）：座標帶 20px（數字鈕18+兩側各1）必須全額
+  // 扣進可用寬，舊版只扣8px，stack 被 max-width 壓縮、左右偏移不等、
+  // 圓角不同心。高度改動態量測非棋盤元素（資訊卡/批次面板/控制列/
+  // 版本列）＋棋盤上下框偏移（一般13+33、Gold18+38），面板高度
+  // 全額預留，15x15 在短視窗（聊天預覽）也不擠出畫面；量不到
+  // （jsdom）時退回舊公式+批次淨增24。
+  document.body.classList.toggle("batch-on", batchMode);
+  const availW = (phone ? phone.clientWidth : window.innerWidth) - frameW - (batchMode ? 20 : 0);
+  let availH = (phone ? phone.clientHeight : window.innerHeight) - 277 - (batchMode ? 24 : 0);
+  if (batchMode && phone) {
+    const elH = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el || !el.offsetHeight) return 0;
+      const cs = getComputedStyle(el);
+      return el.offsetHeight + parseFloat(cs.marginTop || 0) + parseFloat(cs.marginBottom || 0);
+    };
+    const infoH = elH(".info-card");
+    if (infoH > 10) {
+      const frameV = document.body.classList.contains("gold-mode") ? 56 : 46;
+      const reserve = 18 /* phone 上下 padding */ + infoH + 8 /* stack margin */
+        + frameV + 91 /* 批次面板85(含邊框)+margin6 */ + elH(".controls") + elH(".version-footer");
+      availH = phone.clientHeight - reserve;
+    }
+  }
   const gap = 3;
   // 格寬取到 0.1px 填滿可用寬（整數格寬會剩餘數、邊緣距 >5px），
   // 棋盤最大化且外框距螢幕左右各約 5px（餘數 < N*0.1px）。
@@ -11927,6 +12259,12 @@ document.getElementById("achClose").onclick = () => {
 document.getElementById("achOverlay").addEventListener("click", e => {
   if (e.target.id === "achOverlay") closeOverlayAnimated(e.target);
 });
+document.getElementById("quickDetailClose").onclick = () => {
+  closeOverlayAnimated("quickDetailOverlay"); playSound('click'); vibrate(8);
+};
+document.getElementById("quickDetailOverlay").addEventListener("click", e => {
+  if (e.target.id === "quickDetailOverlay") closeOverlayAnimated(e.target);
+});
 document.getElementById("profileClose").onclick = () => {
   closeOverlayAnimated("profileOverlay"); playSound('click'); vibrate(8);
 };
@@ -12034,6 +12372,7 @@ const SCREEN_STACK = [
   { id: "tutorialOverlay" },
   { id: "editorOverlay" },          // 自訂題編輯器（測試區進入）
   { id: "batchHelpOverlay" },
+  { id: "quickDetailOverlay" }, // 詳細疊結算：返回先關詳細
   { id: "quickResultOverlay" },
   { id: "streakOverlay", close: () => document.getElementById("streakContinue").click() }, // 返回=繼續
   { id: "achOverlay" },
@@ -12210,7 +12549,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2026.12.31-50";
+const APP_VERSION = "2027.01.01-7";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
