@@ -4582,9 +4582,34 @@ input, textarea { -webkit-user-select:text; user-select:text; }
   #quickDetailList [data-qr-idx] { cursor:pointer; }
   /* 復盤每題再玩一次：與盤面同寬置中、單行不換行；底色走 primary
      （經典橘/玻璃藍/深色皆由既有 primary 規則決定，不另寫色） */
-  #quickReviewOverlay .qr-replay-btn { display:block; width:min(78vw,320px);
-    margin:10px auto 2px; padding:10px 12px; white-space:nowrap;
+  /* 復盤每題動作列：再玩一次（primary）＋回報（次要）並排同寬總寬，
+     與盤面同寬置中、單行不換行；回報底色走一般 button 規則，
+     經典白/玻璃/深色由既有 button 主題決定，不另寫死色 */
+  #quickReviewOverlay .qr-actions { display:flex; gap:8px;
+    width:min(78vw,320px); margin:10px auto 2px; }
+  #quickReviewOverlay .qr-replay-btn { flex:1.35 1 0; width:auto;
+    margin:0; padding:10px 8px; white-space:nowrap;
     font-size:.95rem; font-weight:900; }
+  #quickReviewOverlay .qr-report-btn { flex:1 1 0; width:auto;
+    margin:0; padding:10px 8px; white-space:nowrap;
+    font-size:.95rem; font-weight:900; }
+  #quickReviewOverlay .qr-report-btn:disabled { opacity:.55; cursor:default; }
+  body.glass-theme #quickReviewOverlay .qr-report-btn {
+    background:var(--g-surface); border:1px solid var(--g-border);
+    box-shadow:var(--g-shadow-sm); color:var(--g-ink); }
+  body.glass-theme.dark #quickReviewOverlay .qr-report-btn { color:#eaf4ff; }
+  body.dark:not(.glass-theme) #quickReviewOverlay .qr-report-btn {
+    background:#3a2e2a; color:#f3e2d3; }
+  #quickReviewOverlay .qr-report-fallback { width:min(78vw,320px);
+    margin:10px auto 2px; text-align:left; }
+  #quickReviewOverlay .qr-report-fallback textarea { width:100%;
+    box-sizing:border-box; border-radius:12px; padding:8px;
+    font-size:.75rem; line-height:1.5; resize:vertical;
+    border:1px solid rgba(109,76,65,.35); background:rgba(255,255,255,.92);
+    color:#4e342e; -webkit-user-select:text; user-select:text; }
+  body.dark #quickReviewOverlay .qr-report-fallback textarea {
+    background:rgba(24,42,66,.92); color:#eaf4ff;
+    border-color:rgba(168,205,240,.4); }
   body.glass-theme:not(.dark) #quickDetailBtn {
     background:var(--lg-sheen), linear-gradient(180deg, rgba(255,255,255,.93), rgba(246,251,255,.91));
     border-color:rgba(168,205,240,.72);
@@ -5313,6 +5338,8 @@ input, textarea { -webkit-user-select:text; user-select:text; }
         Array.isArray(x.solution) && x.solution.length === n &&
         x.solution.every(function (c) { return Number.isInteger(c) && c >= 0 && c < n; })) {
       out.regions = x.regions; out.solution = x.solution.slice();
+      if (Number.isInteger(x.poolIndex) && x.poolIndex >= 0 && x.poolIndex < 10000)
+        out.poolIndex = x.poolIndex;
       if (typeof x.board === "string" && x.board.length === n * n && /^[0-4]+$/.test(x.board))
         out.board = x.board;
       if (Array.isArray(x.moves))
@@ -7655,8 +7682,8 @@ function quickPuzzle() {
   // 測試模式只在記憶體避重複，不寫真實 played 紀錄
   if (quickMode.fromTest) played = played.concat(quickMode.testPlayed || []);
   const playedSet = new Set(played);
-  const candidates = QUICK_POOL[size].map(q =>
-    ({ key: size + ":" + q.regions, n: size, regions: q.regions, solution: q.solution }));
+  const candidates = QUICK_POOL[size].map((q, i) =>
+    ({ key: size + ":" + q.regions, n: size, regions: q.regions, solution: q.solution, poolIndex: i }));
   let fresh = candidates.filter(c => !playedSet.has(c.key));
   if (!fresh.length) { // 全玩完了，清除該尺寸紀錄重新開始
     played = played.filter(k => !k.startsWith(size + ":"));
@@ -7669,7 +7696,7 @@ function quickPuzzle() {
     played.push(pick.key);
     writeQuickV2({ played });
   }
-  quickMode.currentPuzzle = { n: pick.n, regions: pick.regions, solution: [...pick.solution] };
+  quickMode.currentPuzzle = { n: pick.n, regions: pick.regions, solution: [...pick.solution], poolIndex: pick.poolIndex };
   return { n: pick.n, regions: pick.regions, solution: pick.solution,
            label: `${quickMode.kind==="infinite"?"♾️ 無限模式":"⚡ 快速模式"} ${size}×${size}` };
 }
@@ -7719,6 +7746,7 @@ function quickSnapshot(extra) {
   if (!cur) return null;
   return Object.assign({
     n: cur.n, regions: cur.regions, solution: [...cur.solution],
+    poolIndex: Number.isInteger(cur.poolIndex) ? cur.poolIndex : null,
     board: board.map(row => row.join("")).join(""),
     moves: moveLog.filter(m => m.t === "place" || m.t === "mistake")
       .map(m => [m.t === "place" ? 1 : 0, m.r, m.c, Math.round(m.at || 0)])
@@ -7758,10 +7786,94 @@ function quickReviewBoardHtml(item) {
   }
   return `<div class="qr-board" style="grid-template-columns:repeat(${n},1fr)">${cells}</div>`;
 }
+
+// ---- 復盤回報（2027-01-02 白小白）：複製關卡資訊貼給小黑移除 ----
+// 快速/無限共用 QUICK_POOL[size]；poolIndex 出題時存進快照，
+// 舊快照沒有就用 regions+solution 反查，兩者完整附上當唯一辨識依據。
+function quickPoolIndexOf(item) {
+  const pool = (typeof QUICK_POOL !== "undefined" && QUICK_POOL[item.n]) || [];
+  const match = q => q && q.regions === item.regions &&
+    Array.isArray(q.solution) && q.solution.join(",") === item.solution.join(",");
+  if (Number.isInteger(item.poolIndex) && match(pool[item.poolIndex]))
+    return item.poolIndex;
+  const i = pool.findIndex(match);
+  return i >= 0 ? i : null;
+}
+function quickReportText(item, title) {
+  const kind = lastQuickReview ? lastQuickReview.kind : null;
+  const infinite = kind === "infinite";
+  const idx = quickPoolIndexOf(item);
+  const coords = item.solution.map((c, r) => `第${r + 1}列第${c + 1}欄`).join("、");
+  return [
+    "【SIRO DOKU 關卡回報】請從快速/無限模式移除此題",
+    `mode: ${infinite ? "infinite（無限模式）" : "quick（快速模式）"}`,
+    `source: ${title || (item.unfinished ? "⏰ 時間到還沒解完的題" : "復盤題目")}`,
+    `size: ${item.n}x${item.n}`,
+    `version: v${typeof APP_VERSION !== "undefined" ? APP_VERSION : "unknown"}`,
+    `pool: QUICK_POOL[${item.n}]（快速/無限共用題庫）`,
+    `poolIndex: ${idx === null ? "unknown（請以 regions+solution 定位）" : idx}`,
+    `regions: ${item.regions}`,
+    `solution: ${item.solution.join(",")}`,
+    `answerCoords: ${coords}`,
+    `sec: ${Number(item.sec || 0).toFixed(1)}`,
+    `mistakes: ${item.mistakes || 0}`,
+    `unfinished: ${item.unfinished ? "true" : "false"}`,
+    "reason: 推理太繁瑣，不符合快速模式遊玩理念"
+  ].join("\n");
+}
+async function copyQuickReport(item, title, btn) {
+  if (!item || !item.regions || !Array.isArray(item.solution) ||
+      item.solution.length !== item.n) {
+    showAchToast("這題沒有盤面資料，無法回報");
+    return false;
+  }
+  const text = quickReportText(item, title);
+  const done = () => {
+    showAchToast("📋 已複製關卡資訊，貼給小黑即可移除");
+    playSound('click'); vibrate(10);
+    if (btn) { const old = btn.textContent; btn.textContent = "✅ 已複製";
+      setTimeout(() => { btn.textContent = old; }, 1600); }
+  };
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.writeText)
+      throw new Error("no-clipboard");
+    await navigator.clipboard.writeText(text);
+    done(); return true;
+  } catch (e) { /* 落到 execCommand fallback */ }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    const okCopy = document.execCommand && document.execCommand("copy");
+    ta.remove();
+    if (okCopy) { done(); return true; }
+    throw new Error("execCommand-failed");
+  } catch (e) { /* 落到手動複製 */ }
+  // 最後 fallback：把完整文字秀在該題下方，長按全選複製，不默默失敗
+  const host = btn && btn.closest ? btn.closest(".qr-item") : null;
+  if (host) {
+    let box = host.querySelector(".qr-report-fallback");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "qr-report-fallback";
+      box.innerHTML = `<div class="qr-legend">自動複製失敗，請長按下方文字全選複製，貼給小黑即可移除：</div>
+        <textarea readonly rows="8" aria-label="關卡回報文字"></textarea>`;
+      host.appendChild(box);
+    }
+    const ta = box.querySelector("textarea");
+    ta.value = text; ta.focus(); ta.select();
+    if (box.scrollIntoView) box.scrollIntoView({ block: "nearest" });
+  }
+  showAchToast("自動複製失敗，已顯示可手動複製的文字");
+  vibrate([15, 40, 15]);
+  return false;
+}
 function quickReviewItemHtml(title, item, emptyText) {
   if (!item) return `<div class="qr-item"><div class="qr-head">${title}</div><div class="qr-empty">${emptyText}</div></div>`;
   if (!item.regions || !item.solution)
-    return `<div class="qr-item"><div class="qr-head">${title} · ${item.n}×${item.n} · ${item.sec.toFixed(1)} 秒</div><div class="qr-empty">這題是舊紀錄，沒有保存盤面，下次玩就會有了。</div></div>`;
+    return `<div class="qr-item"><div class="qr-head">${title} · ${item.n}×${item.n} · ${item.sec.toFixed(1)} 秒</div><div class="qr-empty">這題是舊紀錄，沒有保存盤面，下次玩就會有了。</div><div class="qr-actions"><button type="button" class="qr-report-btn" disabled title="舊紀錄沒有盤面資料，無法回報">📋 回報（無盤面資料）</button></div></div>`;
   const placed = item.board ? [...item.board].filter(ch => ch === "1").length : item.n;
   const meta = item.unfinished
     ? `${item.n}×${item.n} · 已花 ${item.sec.toFixed(1)} 秒 · 失誤 ${item.mistakes} 次 · 已放 ${placed}/${item.n} 隻，還差 ${item.n - placed} 隻`
@@ -7776,14 +7888,19 @@ function quickReviewItemHtml(title, item, emptyText) {
     : "";
   // 每題各一顆再玩一次（兩題並列時分得清重玩哪題）；盤面資料放 dataset，
   // 按下即開由全域 instant handler 依 .qr-replay-btn 觸發 onclick。
-  const replayBtn = `<button type="button" class="primary qr-replay-btn" data-qr-replay="1"
-    data-n="${item.n}" data-regions="${item.regions}" data-solution="${item.solution.join(",")}"
+  const dataAttrs = `data-n="${item.n}" data-regions="${item.regions}" data-solution="${item.solution.join(",")}"
     data-sec="${item.sec}" data-mistakes="${item.mistakes}" data-unfinished="${item.unfinished ? 1 : 0}"
-    data-label="${encodeURIComponent(title)}">▶ 再玩一次</button>`;
+    data-pool-index="${Number.isInteger(item.poolIndex) ? item.poolIndex : ""}"
+    data-label="${encodeURIComponent(title)}"`;
+  const replayBtn = `<button type="button" class="primary qr-replay-btn" data-qr-replay="1"
+    ${dataAttrs}>▶ 再玩一次</button>`;
+  const reportBtn = `<button type="button" class="qr-report-btn" data-qr-report="1"
+    ${dataAttrs} title="複製關卡資訊，貼給小黑移除此題">📋 回報</button>`;
   return `<div class="qr-item"><div class="qr-head">${title}</div>
     <div class="qr-meta">${meta}</div>${quickReviewBoardHtml(item)}
     <div class="qr-legend">${legend}</div>
-    ${remain ? `<div class="qr-remain">還沒放的答案：${remain}</div>` : ""}${replayBtn}</div>`;
+    ${remain ? `<div class="qr-remain">還沒放的答案：${remain}</div>` : ""}
+    <div class="qr-actions">${replayBtn}${reportBtn}</div></div>`;
 }
 function openQuickReview(items, title) {
   document.getElementById("quickReviewTitle").textContent = title;
@@ -7795,6 +7912,15 @@ function openQuickReview(items, title) {
       sec: Number(btn.dataset.sec) || 0, mistakes: Number(btn.dataset.mistakes) || 0,
       unfinished: btn.dataset.unfinished === "1"
     }, decodeURIComponent(btn.dataset.label || "復盤題目"));
+  });
+  document.querySelectorAll("#quickReviewList .qr-report-btn[data-qr-report]").forEach(btn => {
+    btn.onclick = () => copyQuickReport({
+      n: Number(btn.dataset.n), regions: btn.dataset.regions,
+      solution: btn.dataset.solution.split(",").map(Number),
+      sec: Number(btn.dataset.sec) || 0, mistakes: Number(btn.dataset.mistakes) || 0,
+      unfinished: btn.dataset.unfinished === "1",
+      poolIndex: btn.dataset.poolIndex === "" ? null : Number(btn.dataset.poolIndex)
+    }, decodeURIComponent(btn.dataset.label || "復盤題目"), btn);
   });
   const scroll = document.getElementById("quickReviewScroll");
   if (scroll) scroll.scrollTop = 0;
@@ -12834,7 +12960,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", render);
 // ---- P0-7：版本單一來源、更新提示、錯誤可見化 ----
 // 每次推送前把 APP_VERSION 往上加，build.py 會同步產生 version.txt 一起推。
-const APP_VERSION = "2027.01.01-10";
+const APP_VERSION = "2027.01.01-11";
 document.getElementById("appVersion").textContent = "v" + APP_VERSION;
 document.querySelectorAll(".version-footer").forEach(el => el.textContent = "SIRO DOKU v" + APP_VERSION);
 function checkForUpdate() {
